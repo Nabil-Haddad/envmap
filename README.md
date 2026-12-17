@@ -1,0 +1,76 @@
+<h1 align="center">envmap</h1>
+
+<p align="center">
+  <b>Find every Python environment on your machine, see what's inside, and know which one to reuse.</b>
+</p>
+
+<p align="center">
+  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-orange">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white">
+  <img alt="Platform: Linux | Windows" src="https://img.shields.io/badge/platform-linux%20%7C%20windows-lightgrey">
+  <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-brightgreen">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
+</p>
+
+> **Work in progress.** envmap is in early development. The design is settled, the code is being written, and **nothing here is ready to use yet.** Commands, names and behaviour will change. I'm building it in the open, so feel free to watch the repo.
+
+---
+
+## Why I'm building this
+
+I work with a lot of private Python environments, and I keep running into the same two problems:
+
+1. **I forget what I have.** When I want to write a quick script, I can't remember the names of my environments or what each one contains, so I end up creating yet another one.
+2. **I forget which one fits my GPU.** When I'm working with machine-learning libraries, I lose track of which environment has the library version that my GPU actually supports.
+
+envmap is my attempt to fix both with a small command-line tool: scan the machine once, remember the results, and answer "which env should I use for this?" in one command.
+
+## What it will do
+
+| Goal | Status |
+|---|---|
+| Scan the machine (in a realistic amount of time) and find every private environment | In progress |
+| Record the libraries, tools and versions installed in each one | Planned |
+| Store everything locally, so slow scans are never repeated | Planned |
+| Register a new environment quickly from the command line | Planned |
+| Detect changes made to an environment, so I can accept (or reject) them | Planned |
+| Notice when an environment no longer exists and remove it from the store | Planned |
+| List all environments with their details and contents | Planned |
+| Search by library, by version, or by several at once | Planned |
+| Print the path of an environment's folder | Planned |
+| GPU-aware search: which envs hold GPU-capable builds of TensorFlow, PyTorch, JAX... | Planned |
+| Work properly on both **Linux** and **Windows** | Planned |
+
+## Planned usage
+
+This is the interface I'm aiming for. It is a sketch, not a promise, and the final commands may differ.
+
+```bash
+envmap scan                    # find all environments and cache the results
+envmap list                    # table: name, Python version, project, last used...
+envmap show <env>              # full details and installed packages
+envmap find torch              # which envs contain torch (and which version)?
+envmap find numpy==1.26 pandas # search by several libraries / versions at once
+envmap gpu                     # which envs were built for GPU use?
+envmap path <env>              # print the environment's folder
+```
+
+## How it works (design notes)
+
+- **Detection without running code.** Environments are recognised by their signature files: `pyvenv.cfg` for venv-style envs (venv, virtualenv, uv, Poetry...) and a `conda-meta/` folder for conda envs.
+- **Fast scanning.** The scanner prunes aggressively: it never descends into a found environment, and skips system and cache folders.
+- **Packages are read from metadata, not from `pip`.** Installed libraries are read straight from the `*.dist-info` metadata (and `conda-meta/*.json` for conda), so inspecting an env never executes anything inside it.
+- **GPU hints** come from clues such as `+cu121` version suffixes and `nvidia-*` packages (pip) or `cudatoolkit` / `cudnn` (conda).
+- **No third-party dependencies.** envmap is meant to run on the standard library alone. It would be ironic for a tool about dependency mess to bring its own.
+
+## Feedback
+
+Since this is early, ideas matter more than code right now. If you have an edge case I should think about (an odd environment layout, a tool I forgot, a Windows quirk), please open an issue.
+
+## Author
+
+Built by [Nabil Haddad](https://github.com/Nabil-Haddad), MSc Artificial Intelligence student at the University of Kent.
+
+## License
+
+[MIT](LICENSE)

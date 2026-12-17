@@ -1,0 +1,5 @@
+.vscode/
+sample_tree/
+*/__pycache__/
+*.py[cod]
+walk_demo.py
