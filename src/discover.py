@@ -1,5 +1,5 @@
 from pathlib import Path
-from config import root_dir, sample_dir
+from config import home_dir, sample_dir, SKIP_DIRS, SKIP_FULL_PATHS
 import os  
 import sys 
 
@@ -11,5 +11,24 @@ import sys
 # 4. If a marker is found, store the full path of the directory that contains it.
 # 5. Return the list of environment paths.
 
+
+def discover(path: Path) -> None:
+    virtual_env = []
+    for dirpath, dirnames, filenames in os.walk(path):
+        current_dir = Path(dirpath)
+        # 1. Remove skipped folders in-place so os.walk never enters them
+        dirnames[:] = [ d for d in dirnames if d not in SKIP_DIRS and (current_dir / d) not in SKIP_FULL_PATHS ]
+        # 2. Check if the current folder is a virtual environment
+        if "pyvenv.cfg" in filenames or "conda-meta" in dirnames:
+            virtual_env.append(dirpath)
+            # A conda base keeps other environments in envs/, so keep walking only there
+            dirnames[:] = [d for d in dirnames if d == "envs" and "conda-meta" in dirnames]
+    return virtual_env
+        
+
+
+
 if __name__ =="__main__": 
-    pass
+    result = discover(home_dir)
+    for r in result:
+        print(r)

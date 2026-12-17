@@ -7,10 +7,27 @@ home_dir = Path.home()
 working_dir = Path(__file__).resolve().parent.parent
 sample_dir = working_dir / "sample_tree"
 
-SKIP_LIST = ['.git', 'node_modules' , '__pycache__' , '.cache' , '.npm', '.cargo', '.rustup',
-             '.gradle', '.m2' , '.mozilla', '.var' , 'Trash' ,
-             'snap' , '.docker']
-SKIP_DIR = ['.config/google-chrome', '.local/share/Trash']
+SKIP_DIRS = {
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".cache",
+    ".npm",
+    ".cargo",
+    ".rustup",
+    ".gradle",
+    ".m2",
+    ".mozilla",
+    ".var",
+    "Trash",
+    "snap",
+    ".docker",
+}
+SKIP_FULL_PATHS = {
+    home_dir / ".config/google-chrome",
+    home_dir / ".local/share/Trash",
+}
+
 
 
 def subfolders(directory: Path) -> None:
