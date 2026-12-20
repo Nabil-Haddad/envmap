@@ -28,6 +28,8 @@ SKIP_FULL_PATHS = {
     home_dir / ".local/share/Trash",
 }
 
+GENERIC_NAMES = {".venv", "venv", "env", ".env"}
+
 
 
 def subfolders(directory: Path) -> None:
