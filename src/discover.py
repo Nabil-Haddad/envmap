@@ -1,7 +1,8 @@
 from pathlib import Path
 from config import home_dir, sample_dir, SKIP_DIRS, SKIP_FULL_PATHS
 import os  
-import sys 
+import sys
+from collections.abc import Iterator  # type hint used to describe a generator
 
 # Algorithm
 # 1. Walk the directory tree, starting from the home directory.
@@ -9,26 +10,19 @@ import sys
 # 3. In each directory, check for an environment marker:
 #    a pyvenv.cfg file (venv) or a conda-meta/ directory (conda).
 # 4. If a marker is found, store the full path of the directory that contains it.
-# 5. Return the list of environment paths.
+# 5. Yield every visited folder with a flag saying whether it is an environment,
+#    so the caller can show progress and collect the environment paths itself.
 
 
-def discover(path: Path) -> None:
-    virtual_env = []
+def discover(path: Path) -> Iterator[tuple[str, bool]]:  # a generator: it yields (folder, is_env) pairs one at a time
     for dirpath, dirnames, filenames in os.walk(path):
         current_dir = Path(dirpath)
         # 1. Remove skipped folders in-place so os.walk never enters them
         dirnames[:] = [ d for d in dirnames if d not in SKIP_DIRS and (current_dir / d) not in SKIP_FULL_PATHS ]
         # 2. Check if the current folder is a virtual environment
-        if "pyvenv.cfg" in filenames or "conda-meta" in dirnames:
-            virtual_env.append(dirpath)
+        is_env = "pyvenv.cfg" in filenames or "conda-meta" in dirnames  # True for a venv or a conda env
+        if is_env:
             # A conda base keeps other environments in envs/, so keep walking only there
             dirnames[:] = [d for d in dirnames if d == "envs" and "conda-meta" in dirnames]
-    return virtual_env
-        
-
-
-
-if __name__ =="__main__": 
-    result = discover(home_dir)
-    for r in result:
-        print(r)
+        # 3. Hand this folder to the caller, then pause here until the next one is requested
+        yield dirpath, is_env

@@ -12,7 +12,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
-> **Work in progress.** envmap is in early development. The design is settled, the code is being written, and **nothing here is ready to use yet.** Commands, names and behaviour will change. I'm building it in the open, so feel free to watch the repo.
+> **Work in progress.** envmap is in early development. The design is settled and the code is being written. Only scanning works so far (see [Try it](#try-it)), and everything else below is still planned. Commands, names and behaviour will change. I'm building it in the open, so feel free to watch the repo.
 
 ---
 
@@ -29,7 +29,7 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 
 | Goal | Status |
 |---|---|
-| Scan the machine (in a realistic amount of time) and find every private environment | In progress |
+| Scan the machine (in a realistic amount of time) and find every private environment | First version working |
 | Record the libraries, tools and versions installed in each one | Planned |
 | Store everything locally, so slow scans are never repeated | Planned |
 | Register a new environment quickly from the command line | Planned |
@@ -40,6 +40,17 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 | Print the path of an environment's folder | Planned |
 | GPU-aware search: which envs hold GPU-capable builds of TensorFlow, PyTorch, JAX... | Planned |
 | Work properly on both **Linux** and **Windows** | Planned |
+
+## Try it
+
+Scanning is the only part that works for now. From the project folder:
+
+```bash
+python src/cli.py scan              # scan your home folder
+python src/cli.py scan ~/Projects   # scan one folder
+```
+
+It prints the path of each environment it finds. Nothing is stored yet, so every run scans again. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 
@@ -58,7 +69,7 @@ envmap path <env>              # print the environment's folder
 ## How it works (design notes)
 
 - **Detection without running code.** Environments are recognised by their signature files: `pyvenv.cfg` for venv-style envs (venv, virtualenv, uv, Poetry...) and a `conda-meta/` folder for conda envs.
-- **Fast scanning.** The scanner prunes aggressively: it never descends into a found environment, and skips system and cache folders.
+- **Fast scanning.** The scanner prunes aggressively: it never descends into a found environment (except for the `envs/` folder of a conda install, which holds more environments), and skips system and cache folders.
 - **Packages are read from metadata, not from `pip`.** Installed libraries are read straight from the `*.dist-info` metadata (and `conda-meta/*.json` for conda), so inspecting an env never executes anything inside it.
 - **GPU hints** come from clues such as `+cu121` version suffixes and `nvidia-*` packages (pip) or `cudatoolkit` / `cudnn` (conda).
 - **No third-party dependencies.** envmap is meant to run on the standard library alone. It would be ironic for a tool about dependency mess to bring its own.
