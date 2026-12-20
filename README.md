@@ -8,7 +8,7 @@
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-orange">
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white">
   <img alt="Platform: Linux | Windows" src="https://img.shields.io/badge/platform-linux%20%7C%20windows-lightgrey">
-  <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-brightgreen">
+  <img alt="Dependencies: rich" src="https://img.shields.io/badge/dependencies-rich-blue">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
@@ -31,7 +31,7 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 |---|---|
 | Scan the machine (in a realistic amount of time) and find every private environment | First version working |
 | Record the libraries, tools and versions installed in each one | Planned |
-| Store everything locally, so slow scans are never repeated | Planned |
+| Store everything locally, so slow scans are never repeated | In progress (saving works, reusing it doesn't yet) |
 | Register a new environment quickly from the command line | Planned |
 | Detect changes made to an environment, so I can accept (or reject) them | Planned |
 | Notice when an environment no longer exists and remove it from the store | Planned |
@@ -43,14 +43,15 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 
 ## Try it
 
-Scanning is the only part that works for now. From the project folder:
+Scanning is the only part that works for now. Install the one dependency, then run it from the project folder:
 
 ```bash
+python -m pip install rich
 python src/cli.py scan              # scan your home folder
 python src/cli.py scan ~/Projects   # scan one folder
 ```
 
-It prints the path of each environment it finds. Nothing is stored yet, so every run scans again. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
+It prints the path of each environment it finds and saves the list to `env.json` in the folder you run the command from. For now every scan replaces that file, and nothing reads it back yet, so every run scans again. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 
@@ -72,7 +73,7 @@ envmap path <env>              # print the environment's folder
 - **Fast scanning.** The scanner prunes aggressively: it never descends into a found environment (except for the `envs/` folder of a conda install, which holds more environments), and skips system and cache folders.
 - **Packages are read from metadata, not from `pip`.** Installed libraries are read straight from the `*.dist-info` metadata (and `conda-meta/*.json` for conda), so inspecting an env never executes anything inside it.
 - **GPU hints** come from clues such as `+cu121` version suffixes and `nvidia-*` packages (pip) or `cudatoolkit` / `cudnn` (conda).
-- **No third-party dependencies.** envmap is meant to run on the standard library alone. It would be ironic for a tool about dependency mess to bring its own.
+- **As few dependencies as possible.** The only one so far is [`rich`](https://github.com/Textualize/rich), which draws the progress spinner and will format the tables later. Everything else (scanning, reading metadata, storage) uses the standard library. It would be ironic for a tool about dependency mess to bring a lot of its own.
 
 ## Feedback
 
