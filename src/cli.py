@@ -3,6 +3,8 @@ from discover import discover
 from pathlib import Path
 from config import home_dir
 from render import show_scan_progress, print_results 
+from middleware import build_env_list
+from store import save_envs
 
 
 def main():
@@ -21,7 +23,10 @@ def main():
       print(f"Error: Directory '{target_path}' does not exist.")
       return
 
-    found_envs, scanned = show_scan_progress(discover(target_path), target_path)  # run the scan while showing the spinner
+    results = discover(target_path)
+    found_envs, scanned = show_scan_progress(results, target_path)  # run the scan while showing the spinner
+    # save the envs to a json folder
+    save_envs(build_env_list(found_envs))
     print_results(found_envs, scanned)  # print the summary and the environment paths
 
 
