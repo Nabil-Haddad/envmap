@@ -51,7 +51,104 @@ def read_conda_version(env_path: Path) -> str:
     return "Unknown"  # this conda environment has no python package
 
 
-def discover(path: Path) -> Iterator[tuple[str, bool, str | None, str | None]]:  # a generator: it yields (folder, is_env, env_type, python_version) one at a time
+def normalize_name(name: str) -> str:
+    # lower case, and every run of '-', '_' and '.' becomes a single '-' (the PyPI rule): Scikit_Learn -> scikit-learn
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    # the numbers inside a version, so versions can be compared: "2.19.1" -> (2, 19, 1) and (2, 20, 0) is higher
+    return tuple(int(n) for n in re.findall(r"\d+", version))
+
+
+def find_site_packages(env_path: Path) -> Path | None:
+    # Windows: Lib/site-packages. Linux and macOS: lib/python3.x/site-packages
+    candidates = [env_path / "Lib" / "site-packages"]
+    candidates += sorted((env_path / "lib").glob("python3*/site-packages"))
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return None  # an environment without installed packages
+
+
+def list_dist_info(site_packages: Path) -> list[tuple[str, str, str]]:
+    # Steps 1-3 of the venv algorithm. Returns (normalised name, version, folder name) for every
+    # .dist-info folder. Only file names are used, no file is opened.
+    try:
+        entries = os.listdir(site_packages)
+    except OSError:
+        return []
+    found = []
+    for entry in entries:
+        # 1. keep only the .dist-info entries: numpy/, numpy.libs/, __pycache__/ and *.pth files are dropped
+        if not entry.endswith(".dist-info"):
+            continue
+        # 2. remove the ending and split on the last '-':  scikit_learn-1.3.0  ->  scikit_learn, 1.3.0
+        name, _, version = entry[:-len(".dist-info")].rpartition("-")
+        if not name:  # a folder that does not follow the name-version pattern
+            continue
+        # 3. normalise the name
+        found.append((normalize_name(name), version, entry))
+    return found
+
+
+def read_venv_packages(env_path: Path) -> list[dict]:
+    # Libraries and tools installed in a venv-style environment, as [{"name", "version", "source"}]
+    site_packages = find_site_packages(env_path)
+    best = {}  # normalised name -> (version, folder)
+    for name, version, folder in list_dist_info(site_packages) if site_packages else []:
+        # an interrupted upgrade can leave an old .dist-info behind, so when a name appears twice the highest version wins
+        if name not in best or version_key(version) > version_key(best[name][0]):
+            best[name] = (version, folder)
+    return [{"name": name, "version": version, "source": "pip"} for name, (version, _) in sorted(best.items())]
+
+
+def installer_of(dist_info: Path) -> str:
+    # pip, uv and conda each write their own name into the INSTALLER file of a .dist-info folder
+    try:
+        return "conda" if (dist_info / "INSTALLER").read_text(encoding="utf-8").strip() == "conda" else "pip"
+    except OSError:
+        return "pip"
+
+
+def read_conda_packages(env_path: Path) -> list[dict]:
+    # Libraries and tools installed in a conda environment: the conda packages, plus the ones installed with pip
+    found = {}  # normalised name -> package
+    try:
+        files = os.listdir(env_path / "conda-meta")
+    except OSError:
+        return []
+    for file in files:
+        # 1. keep only the .json files: 'history' has no .json ending, so it is ignored
+        if not file.endswith(".json"):
+            continue
+        # 2. remove the ending and split from the right twice:  python-dateutil-2.9.0.post0-pyhe01879c_2  ->  name, version, build
+        parts = file[:-len(".json")].rsplit("-", 2)
+        if len(parts) != 3:
+            continue
+        name, version, _ = parts
+        found[normalize_name(name)] = {"name": name, "version": version, "source": "conda"}
+    # 3. add the .dist-info folders from site-packages
+    site_packages = find_site_packages(env_path)
+    if site_packages is None:
+        return sorted(found.values(), key=lambda package: package["name"])
+    groups = {}  # normalised name -> every (version, folder) found for it
+    for name, version, folder in list_dist_info(site_packages):
+        groups.setdefault(name, []).append((version, folder))
+    for name, items in groups.items():
+        known = found.get(name)
+        # conda's record stands when a complete .dist-info of the same version is on disk. A stale pip copy with a
+        # higher version can sit next to it (pillow, protobuf), and a half-deleted one has no METADATA (tensorflow)
+        if known and any(version_key(version) == version_key(known["version"]) and (site_packages / folder / "METADATA").exists()
+                         for version, folder in items):
+            continue
+        # otherwise pip changed the package after conda installed it (or conda does not know it): the highest version wins
+        version, folder = max(items, key=lambda item: version_key(item[0]))
+        found[name] = {"name": name, "version": version, "source": installer_of(site_packages / folder)}
+    return sorted(found.values(), key=lambda package: package["name"])
+
+
+def discover(path: Path) -> Iterator[tuple[str, bool, str | None, str | None, list[dict] | None]]:  # a generator: it yields (folder, is_env, env_type, python_version, packages) one at a time
     for dirpath, dirnames, filenames in os.walk(path):
         current_dir = Path(dirpath)
         # 1. Remove skipped folders in-place so os.walk never enters them
@@ -59,15 +156,18 @@ def discover(path: Path) -> Iterator[tuple[str, bool, str | None, str | None]]: 
         # 2. Check if the current folder is a virtual environment
         is_env = "pyvenv.cfg" in filenames or "conda-meta" in dirnames  # True for a venv or a conda env
         python_version = None  # stays None for folders that are not environments
+        packages = None
         if "pyvenv.cfg" in filenames:
             python_version, env_type = read_venv_version(current_dir)  # the file tells which tool made it
+            packages = read_venv_packages(current_dir)
         elif "conda-meta" in dirnames:
             env_type = 'conda'
             python_version = read_conda_version(current_dir)
+            packages = read_conda_packages(current_dir)
         else:
             env_type = None
         if is_env:
             # A conda base keeps other environments in envs/, so keep walking only there
             dirnames[:] = [d for d in dirnames if d == "envs" and "conda-meta" in dirnames]
         # 3. Hand this folder to the caller, then pause here until the next one is requested
-        yield dirpath, is_env , env_type, python_version
+        yield dirpath, is_env , env_type, python_version, packages

@@ -5,7 +5,7 @@ from config import home_dir
 from render import show_scan_progress, print_results
 from store import save_envs , load_envs
 from models import build_env_list
-from inspector import print_env
+from inspector import print_env, show_env
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
@@ -44,10 +44,21 @@ def main():
     scan_parser.add_argument("--refresh", action="store_true", help="Ignore the saved scan and scan again")
     # Define the `list` subcommand: it takes no arguments
     subparsers.add_parser("list", help="List the environments from the saved scan")
+    # Define the `show` subcommand: one environment with everything installed in it
+    show_parser = subparsers.add_parser("show", help="Show an environment and its installed libraries")
+    show_parser.add_argument("name", nargs="?", help="Name of the environment as shown by `list` (or its path)")
+    show_parser.add_argument("--all", action="store_true", help="Show every environment instead of one")
+    show_parser.add_argument("--package", metavar="TEXT", help="Only show packages whose name contains TEXT; with --all, only the environments that have one")
     args = parser.parse_args()
 
     if args.command == "list":
         print_env()
+    elif args.command == "show":
+        if args.all and args.name:  # the two ways of choosing environments exclude each other
+            show_parser.error("give an environment name or use --all, not both")
+        if not args.all and not args.name:
+            show_parser.error("give an environment name or use --all")
+        show_env(args.name, args.all, args.package)
     elif args.command == "scan":
         target_path = args.path.expanduser().resolve()
         if not target_path.exists():

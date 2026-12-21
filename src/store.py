@@ -7,7 +7,7 @@ from config import STORE_FILE
 from models import EnvInfo, Snapshot
 from pathlib import Path
 
-FORMAT_VERSION = 2  # bump this when the layout of the file changes, so old files are ignored
+FORMAT_VERSION = 3  # bump this when the layout of the file changes, so old files are ignored
 
 
 def save_envs(envs: list[EnvInfo], root: Path, filepath : Path = STORE_FILE)-> None:
