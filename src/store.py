@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 from dataclasses import asdict
 from datetime import datetime  # used to record when a scan ran
 from models import EnvInfo, Snapshot
@@ -17,8 +19,19 @@ def save_envs(envs: list[EnvInfo], root: Path, filepath : str = "env.json")-> No
         "envs": [asdict(env) for env in envs],
     }
 
-    with open(filepath,"w", encoding="utf_8") as f:
-        json.dump(data, f, indent=2)
+    # write to a temp file next to the target, then swap it in, so a crash never leaves a half-written env.json
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=Path(filepath).resolve().parent, suffix=".tmp", delete=False) as f:
+            tmp_path = f.name
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, filepath)
+    except BaseException:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 def load_envs(filepath : str = "env.json") -> Snapshot | None:
