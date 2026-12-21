@@ -9,11 +9,16 @@ python src/cli.py scan                      # scan the home folder, or load the 
 python src/cli.py scan ~/Projects           # one folder (uses the saved scan if it covers it)
 python src/cli.py scan --refresh            # ignore the saved scan and scan again
 python src/cli.py list                      # show the saved environments as a table
+python src/cli.py show ragas                # one environment with every library installed in it
+python src/cli.py show --all                # every environment with its libraries
+python src/cli.py show --all --package torch   # only the environments that have torch, with its version
 ```
 
 It prints the path of every Python environment it finds. On my machine it finds all 11 real ones (4 conda, 7 venv) in about 0.2 seconds. That number is a warm run, with the directory entries already cached by Linux. A cold run will be slower, and I haven't timed one yet.
 
-`list` never scans. It reads the saved result and prints a table with the name, Python version and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
+`list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
+
+`show <name>` also never scans. It takes the name that `list` shows (case doesn't matter) or the full path, and prints a panel with the type, Python version, path and package count, followed by a table of every library with its version and whether conda or pip installed it. If the name is unknown it suggests similar ones, and if two environments share a name it asks for the path. `--all` prints every environment instead of one. `--package TEXT` keeps the packages whose name contains TEXT, ignoring case and the difference between `-`, `_` and `.`, so `torch` also finds `torchvision`. With `--all` it leaves out the environments that have no match and ends with a line like "6 of 15 environments contain a package matching 'torch'". Without a filter, `show --all` is about 1,900 lines on my machine, so I pipe it into `less`.
 
 The first scan saves the result to `env.json` in a fixed per-user folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). After that, `scan` loads the saved result instead of walking the disk again. The details are in `docs/storage-notes.md`.
 
@@ -33,6 +38,33 @@ Two things keep it fast:
 
 `discover()` is a generator. For every folder it visits it yields the path and a flag saying whether it is an environment. It doesn't print or build a list, so whoever calls it decides what to do with each folder. That's what makes the live spinner possible.
 
+It also yields the type and the Python version of each environment, read from the environment's own files without running anything. For a venv-style environment, `pyvenv.cfg` has the version (`version` or `version_info`), and it also shows which tool made it: a `uv =` line means uv, a `virtualenv =` line means virtualenv, and neither means plain venv. For a conda environment, the version is in the `python-<version>…json` file inside `conda-meta/`. If a file is missing or broken, the version is `Unknown` and the scan carries on.
+
+## How the installed libraries are found
+
+Two functions in `discover.py`, one per kind of environment, each taking the environment's path and returning a list of `{"name", "version", "source"}` dictionaries. `discover()` calls the right one right after it reads the type and version. They only list folders and read file names, so a scan of the whole home folder still takes about 0.2 seconds.
+
+**venv-style environments** (`read_venv_packages`):
+
+1. Find `site-packages` (`Lib\site-packages` on Windows, `lib/python3.x/site-packages` elsewhere) and keep only the entries ending in `.dist-info`. That drops `numpy/`, `numpy.libs/`, `__pycache__/` and the `.pth` files.
+2. Remove the ending and split on the last `-`: `scikit_learn-1.3.0` gives `scikit_learn` and `1.3.0`. A local version such as `2.6.0+cu124` is kept whole, which also shows whether a torch build is for the GPU.
+3. Normalise the name: lower case, and every run of `-`, `_` and `.` becomes one `-`.
+
+**conda environments** (`read_conda_packages`):
+
+1. Take the `.json` files from `conda-meta/`. `history` has no `.json` ending, so it's ignored.
+2. Remove the ending and split from the right twice: `python-dateutil-2.9.0.post0-pyhe01879c_2` gives name, version and build. A single split from the left would cut `python-dateutil` in two.
+3. Add the `.dist-info` folders from `site-packages`, so packages installed with pip show up too.
+
+**What I had to add to those steps.** Mixing pip and conda leaves stale records behind. `ai_app` has 14 packages with two `.dist-info` folders, and I first resolved them by taking the highest version. I checked that against what Python really imports, and it was wrong: `pillow`, `protobuf` and `wrapt` in `tf_gpu` all have a stale pip copy with a *higher* version than the one in use. What works on every case I tested:
+
+- Each `.dist-info` has a small `INSTALLER` file that says who installed it: conda, pip or uv. If conda knows the package and conda's own `.dist-info` (installer `conda`) is still on disk, conda's record stands, even when the version in that `.dist-info` differs. `pdfminer.six` is the example: its `.dist-info` says `0.0.0`, while conda's record has the real `20251230`. Older environments may have no `INSTALLER` file, so a complete `.dist-info` (one with a `METADATA` file) of conda's version counts as well.
+- If conda's own `.dist-info` is gone or incomplete, pip replaced the package. When pip upgrades a conda package it removes conda's copy first. `tensorflow` in `ai_app` is the example: pip upgraded it to 2.20.0 and left a half-deleted 2.19.1 behind with no `INSTALLER`. The highest version wins.
+- If conda doesn't know the package at all, the highest version wins too.
+- The `INSTALLER` file of the winning `.dist-info` also gives the source label. Without it, `PyQt5` and `blis` would show as pip, because conda installed them under a different name from its own package.
+
+**How I checked it.** Both venvs I tried match `pip list` exactly (91 of 91 and 122 of 122), and the conda environment `mini-rag` matches `conda list` (184 of 184). In `ai_app` and `tf_gpu` the two disagree with me on 14 versions (13 and 1), so I compared both with the versions Python imports. `conda list` is the one that prefers the stale pip leftovers, and my result agrees with the running code in every case I could test but `tqdm`, where conda-meta and the `.dist-info` say 4.68.2 and the code reports 4.67.3. I can't explain that one.
+
 ## The conda base problem
 
 My first version stopped at every environment, including the conda base (`~/miniconda`). But the base keeps the other conda environments inside its own `envs/` folder, so `ai_app`, `mini-rag` and `tf_gpu` were never found.
@@ -41,16 +73,29 @@ My test folder didn't show it, because the fake conda environment in there had n
 
 Worth remembering: conda environments are not always in `~/miniconda/envs`. They can be created anywhere with `conda create -p`, or live in `~/.conda/envs` or in another install such as Anaconda or Miniforge. So the scanner looks for the marker and doesn't assume a location.
 
+## Windows
+
+I develop on Linux (WSL), so the Windows side is written but has never run on a real Windows machine. What I changed so far, after going through the scanner looking for things that only work on Linux:
+
+- **Skip lists.** They only knew Linux folders. Windows now has `$Recycle.Bin`, `System Volume Information`, the `C:\Windows` folder (read from the `SystemRoot` variable) and the big cache folders under `AppData` (`Local\Microsoft`, `Local\Temp`, `Local\Packages`, `Local\Google`, `Local\npm-cache`, `Roaming\Microsoft`, `Roaming\npm`).
+- **`AppData` is not skipped as a whole.** Poetry keeps its environments in `AppData\Local\pypoetry`. `C:\ProgramData` is also scanned, because an all-users conda install goes there.
+- **Case.** Windows folder names don't care about case, so on Windows the names are compared in lower case (`Node_Modules` is skipped too). On Linux they are compared exactly.
+- **Junctions.** A junction is a folder link that `os.walk` doesn't recognise as a link, so following one can loop. The scanner detects them by their reparse tag (`0xA0000003`) and doesn't enter them. This is only checked on Windows, so Linux makes no extra system calls.
+
+The tests were simulated: I faked the platform value and the file information to check the case comparison and the junction detection, and I checked that a normal scan on Linux gives the same result as before (5,138 folders and 15 environments in my home folder).
+
+Still true on Windows: the old `cmd.exe` console may draw the spinner and the table badly (Windows Terminal is fine), and a OneDrive folder is a different kind of link, so it is still scanned.
+
 ## How the pieces fit
 
 | File | Job |
 |---|---|
-| `discover.py` | Walks the tree and yields folders. Doesn't print. |
-| `render.py` | The spinner with the live folder count, the results of a scan and the table for `list`. Only file that imports `rich`. |
-| `models.py` | `EnvInfo` and `Snapshot` dataclasses, and naming the environments. |
+| `discover.py` | Walks the tree and yields each folder with its type, Python version and installed packages. Doesn't print. |
+| `render.py` | The spinner with the live folder count, the results of a scan, the table for `list` and the panel and package table for `show`. Only file that imports `rich`. |
+| `models.py` | `EnvInfo` (with its packages) and `Snapshot` dataclasses, and naming the environments. |
 | `store.py` | Saves and loads `env.json`. |
-| `inspector.py` | Inspects the saved data in `env.json`. For now it holds `print_env()`, the logic of `list`. Reading the details inside an environment will go here later. |
-| `cli.py` | Reads the arguments and runs the `scan` and `list` commands. For `scan` it checks the folder and decides between the saved scan and a new one. `list` is handed to `inspector.py`. |
+| `inspector.py` | Inspects the saved data in `env.json`: `print_env()` is the logic of `list`, and `show_env()` finds an environment by name or path, filters its packages and prints them. |
+| `cli.py` | Reads the arguments and runs the `scan`, `list` and `show` commands. For `scan` it checks the folder and decides between the saved scan and a new one. `list` and `show` are handed to `inspector.py`. |
 
 `argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner and the table.
 
@@ -59,21 +104,27 @@ Worth remembering: conda environments are not always in `~/miniconda/envs`. They
 - My first run of the scanner started at `/`, so it walked the whole Windows drive through `/mnt/c` and ran for minutes. It should always start from a folder chosen on purpose.
 - Some skip-list entries never matched. Two had a stray space in the quotes, one had a comma inside a string, and some were paths while `os.walk` only gives bare folder names. Paths and names now live in two separate sets.
 - I named a file `inspect.py` inside `src/`. A script's own folder goes first on Python's import path, so it hid the standard library's `inspect` and made importing pydantic crash with an unrelated-looking error. It's `inspector.py` now.
+- My first rule for packages with two records was "the highest version wins". It looked right and matched most of the data, so I almost kept it. Checking against what Python really imports showed it was wrong for three packages. I should check a rule like that against the running code first and not against the files.
 - The first version of the saved-scan check compared against `None`, but the loader returned an empty list when the file was missing. So a first run on a fresh machine would never have scanned. Cached results also printed as dictionaries, because the two branches returned different types.
 - A git object file was left empty after a crash, which broke the repository history. I recovered it by deleting the empty files and fetching them again from GitHub, after making a backup first.
 
 ## Known loose ends
 
-- `config.py` imports `pydantic` without using it.
 - `discover.py` imports `home_dir`, `sample_dir` and `sys` without using them, and `models.py` imports `asdict` without using it.
-- The scanner doesn't say whether an environment is venv or conda, even though it knows at the moment it detects it.
-- The Python version of each environment is saved as `"Unknown"`.
+- Poetry and pipenv environments show up as `virtualenv`, because they are created with it.
+- The `virtualenv` detection was only tested with a made-up file.
+- Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
+- A venv made by `uv` shows its packages with the source `pip`, because the `.dist-info` folder doesn't tell them apart without reading the `INSTALLER` file.
+- A conda environment lists its system libraries as well (`libgcc`, `zlib`...), so `show` is long for them. A filter by source would help.
+- The package count in the `show` caption says "1 packages" when there is only one.
+- `--package` only matches part of a name. Searching by version (`numpy==1.26`) isn't done.
 - No handling yet for folders the scanner can't read.
 - A scan of the home folder also lists environments inside backup copies of the project and in `sample_tree/`.
 - `src/try.py` is a scratch file. It can't be imported (`try` is a keyword), and it's ignored by git.
 
 ## Next
 
-1. Return the environment type and read the real Python version, then bump the file's `version`.
+1. Run the scan on a real Windows machine, and check for slowness in `AppData`. A GitHub Actions job on a Windows runner could do this automatically.
 2. Time a cold scan and decide whether the skip lists need work.
 3. Decide what `--refresh` of a subfolder should do to the saved scan.
+4. Search packages by version, and a GPU-aware search that uses the `+cu124` style suffixes already in the saved versions.

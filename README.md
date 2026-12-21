@@ -1,7 +1,7 @@
 <h1 align="center">envmap</h1>
 
 <p align="center">
-  <b>Find every Python environment on your machine, see what's inside, and know which one to reuse.</b>
+  <b>Find every Python environment on your machine, see what's inside.</b>
 </p>
 
 <p align="center">
@@ -30,20 +30,20 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 | Goal | Status |
 |---|---|
 | Scan the machine (in a realistic amount of time) and find every private environment | First version working |
-| Record the libraries, tools and versions installed in each one | Planned |
+| Record the libraries, tools and versions installed in each one | First version working (name, version and whether conda or pip installed it) |
 | Store everything locally, so slow scans are never repeated | First version working (saved to `env.json` and reused) |
 | Register a new environment quickly from the command line | Planned |
 | Detect changes made to an environment, so I can accept (or reject) them | Planned |
 | Notice when an environment no longer exists and remove it from the store | Planned |
-| List all environments with their details and contents | First version working (name, path and Python version only) |
+| List all environments with their details and contents | First version working (name, type, Python version, path and package count; `show` lists the packages) |
 | Search by library, by version, or by several at once | Planned |
 | Print the path of an environment's folder | Planned |
 | GPU-aware search: which envs hold GPU-capable builds of TensorFlow, PyTorch, JAX... | Planned |
-| Work properly on both **Linux** and **Windows** | Planned |
+| Work properly on both **Linux** and **Windows** | In progress (Windows handling is written but not yet run on a real Windows machine) |
 
 ## Try it
 
-Scanning and listing are the only parts that work for now. Install the one dependency, then run it from the project folder:
+Scanning, listing and showing are the only parts that work for now. Install the one dependency, then run it from the project folder:
 
 ```bash
 python -m pip install rich
@@ -51,9 +51,12 @@ python src/cli.py scan              # scan your home folder
 python src/cli.py scan ~/Projects   # scan one folder
 python src/cli.py scan --refresh    # ignore the saved scan and scan again
 python src/cli.py list              # show the saved environments as a table
+python src/cli.py show ragas        # one environment with every library installed in it
+python src/cli.py show --all        # every environment with its libraries
+python src/cli.py show --all --package torch   # only the environments that have torch, with its version
 ```
 
-It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. `list` never scans: it prints a table of what the last scan saved (name, Python version and path; the version shows as `Unknown` for now). On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
+It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. `list` never scans: it prints a table of what the last scan saved (name, type, Python version, number of packages and path; the type is `venv`, `uv`, `virtualenv` or `conda`, and the version is read from the environment's own files). `show` prints one environment (by the name `list` shows, or its path) with a table of its libraries, their versions and whether conda or pip installed each one. `--all` shows every environment, and `--package TEXT` keeps only the packages whose name contains TEXT (case and `-`/`_` differences don't matter), leaving out the environments that have none. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 
@@ -69,13 +72,15 @@ envmap gpu                     # which envs were built for GPU use?
 envmap path <env>              # print the environment's folder
 ```
 
+A first version of `show` already exists, and `show --all --package torch` works as a simple `find`. Searching by version (`numpy==1.26`) is not there yet.
+
 ## How it works (design notes)
 
-- **Detection without running code.** Environments are recognised by their signature files: `pyvenv.cfg` for venv-style envs (venv, virtualenv, uv, Poetry...) and a `conda-meta/` folder for conda envs.
-- **Fast scanning.** The scanner prunes aggressively: it never descends into a found environment (except for the `envs/` folder of a conda install, which holds more environments), and skips system and cache folders.
-- **Packages are read from metadata, not from `pip`.** Installed libraries are read straight from the `*.dist-info` metadata (and `conda-meta/*.json` for conda), so inspecting an env never executes anything inside it.
+- **Detection without running code.** Environments are recognised by their signature files: `pyvenv.cfg` for venv-style envs (venv, virtualenv, uv, Poetry...) and a `conda-meta/` folder for conda envs. The same files give the Python version and, for venv-style envs, the tool that created them (venv, uv or virtualenv).
+- **Fast scanning.** The scanner prunes aggressively: it never descends into a found environment (except for the `envs/` folder of a conda install, which holds more environments), and skips system and cache folders, including the Windows ones (the recycle bin, `C:\Windows` and the big caches under `AppData`). It doesn't enter Windows junctions, which can loop, and it compares folder names without regard to case on Windows.
+- **Packages are read from metadata, not from `pip`.** For a venv-style env, the installed libraries come from the names of the `*.dist-info` folders in `site-packages`. For a conda env, they come from the names of the `conda-meta/*.json` files, plus the `.dist-info` folders of anything installed with pip. Only file names are read, so inspecting an env never executes anything inside it. If a package has several records (an interrupted upgrade leaves old ones), conda's own record wins while conda's `.dist-info` is still on disk, and otherwise the highest version wins.
 - **GPU hints** come from clues such as `+cu121` version suffixes and `nvidia-*` packages (pip) or `cudatoolkit` / `cudnn` (conda).
-- **As few dependencies as possible.** The only one so far is [`rich`](https://github.com/Textualize/rich), which draws the progress spinner and will format the tables later. Everything else (scanning, reading metadata, storage) uses the standard library. It would be ironic for a tool about dependency mess to bring a lot of its own.
+- **As few dependencies as possible.** The only one so far is [`rich`](https://github.com/Textualize/rich), which draws the progress spinner and the `list` table. Everything else (scanning, reading metadata, storage) uses the standard library. It would be ironic for a tool about dependency mess to bring a lot of its own.
 
 ## Feedback
 
