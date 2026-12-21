@@ -31,7 +31,7 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 |---|---|
 | Scan the machine (in a realistic amount of time) and find every private environment | First version working |
 | Record the libraries, tools and versions installed in each one | Planned |
-| Store everything locally, so slow scans are never repeated | In progress (saving works, reusing it doesn't yet) |
+| Store everything locally, so slow scans are never repeated | First version working (saved to `env.json` and reused) |
 | Register a new environment quickly from the command line | Planned |
 | Detect changes made to an environment, so I can accept (or reject) them | Planned |
 | Notice when an environment no longer exists and remove it from the store | Planned |
@@ -49,9 +49,10 @@ Scanning is the only part that works for now. Install the one dependency, then r
 python -m pip install rich
 python src/cli.py scan              # scan your home folder
 python src/cli.py scan ~/Projects   # scan one folder
+python src/cli.py scan --refresh    # ignore the saved scan and scan again
 ```
 
-It prints the path of each environment it finds and saves the list to `env.json` in the folder you run the command from. For now every scan replaces that file, and nothing reads it back yet, so every run scans again. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
+It prints the path of each environment it finds and saves the list to `env.json` in the folder you run the command from. The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 

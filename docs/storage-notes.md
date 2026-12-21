@@ -1,72 +1,85 @@
-# Storage: problems and things to build
+# Storage: what's done, what's open
 
-Notes on the first version of saving the environments that a scan finds (`src/models.py`, `src/store.py`, `src/middleware.py`). It works: after a scan, `env.json` holds every environment as a name, a path and a Python version. This is the list of what could go wrong and what is still missing.
+Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/models.py`, `src/store.py` and `src/cli.py`.
 
-## What is there today
+## How it works now
 
-- `models.py` has the `EnvInfo` dataclass (name, path, Python version).
-- `middleware.py` turns the list of found paths into `EnvInfo` objects and picks a name for each one. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and if two names still collide, one more parent level is added.
-- `store.py` writes the list to `env.json` and reads it back.
-- `cli.py` saves after every scan.
+- `models.py` has the `EnvInfo` dataclass (name, path, Python version), a `Snapshot` dataclass (scanned folder, scan time, environments) and `build_env_list`, which turns found paths into `EnvInfo` objects. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and if two names still collide, one more parent level is added. This used to live in a separate `middleware.py`.
+- `store.py` writes and reads `env.json`. The file is an object, not a bare list:
 
-## Problems to fix
+  ```json
+  {
+    "version": 1,
+    "root": "/home/nhx",
+    "scanned_at": "2026-12-21T01:13:27",
+    "envs": [ { "name": "...", "path": "...", "python_version": "Unknown" } ]
+  }
+  ```
 
-### 1. A scan overwrites the whole file
+  `version` is a format number. It stays `1` however many environments are added or removed, and I only bump it when the layout of the file changes.
+- `cli.py` decides between the saved scan and a new one:
+  1. Without `--refresh`, it loads the saved scan.
+  2. It reuses it only if the folder I asked for is the scanned folder or inside it.
+  3. It keeps only the environments inside the requested folder, and hides the ones whose folder no longer exists.
+  4. Otherwise it scans, saves the result together with the scanned folder, and prints it.
+- A missing, corrupt or old-format `env.json` counts as "no saved scan", so the next scan rebuilds it.
 
-Running `scan ~/Projects/something` replaces the store with only what was found in that folder, and every other environment disappears from it.
+## Done
 
-I need a rule. My current idea: a scan of the whole home folder replaces the store, and a scan of a smaller folder only updates the entries under that folder. That rule also covers the planned "remove environments that no longer exist" feature, because a full scan can tell that an old entry is gone.
+- **`python_version` is no longer `0.0`.** It holds the text `"Unknown"` until the real version is read.
+- **`env.json` is ignored by git.** It's in `.gitignore`.
+- **Reading the file is safer.** A broken file or an unknown format no longer crashes. I tested a missing file, a corrupt one and the old list-style one.
+- **The saved scan knows what it covered.** A first scan of a subfolder can no longer be reported later as if it were the whole machine.
+- **The scan time is saved** (once per file, not per environment).
+- **Deleted environments are hidden** when loading from the saved scan.
+- **There's a way to rescan:** `--refresh`.
+- **The command says where its output comes from**, and tells me how to refresh.
 
-### 2. The write is not crash-safe
+## Still open
 
-`open(path, "w")` empties the file before anything is written. If the process dies halfway, I'm left with an empty or half-written `env.json`. That is the same kind of failure that damaged my git objects.
+### 1. `--refresh` on a subfolder replaces the whole saved scan
 
-The usual fix is to write to a temporary file in the same folder and then rename it over the real one with `os.replace`. The rename is atomic, so the file is either the old version or the new one.
+If the home folder was scanned and I run `scan ~/Projects --refresh`, the file then covers only `~/Projects`. A later `scan` of the home folder has to scan again.
 
-### 3. `python_version` is `0.0`
+The alternative is to update only the entries under that subfolder and keep the rest. That's more work, and it needs a rule for what the file's `root` means after a merge. I'll decide when this starts to annoy me.
 
-The field is typed as a string but holds a float, and the number means nothing. Until the version is really read, it should be `None` (or `"unknown"`), so the file doesn't pretend to know something it doesn't.
+### 2. Deleted environments stay in the file
+
+They're hidden when loading, but they stay in `env.json` until the next scan. The file isn't growing, because a scan replaces it, but it does hold stale entries. I could rewrite the file after filtering, or leave it, since the filter runs on every load.
+
+### 3. The write is not crash-safe
+
+`open(path, "w")` empties the file before anything is written. If the process dies halfway, I'm left with an empty or half-written file. That's the same kind of failure that damaged my git objects. Now that a broken file is treated as "no saved scan" nothing crashes, but I'd lose the scan.
+
+The usual fix is to write to a temporary file in the same folder and rename it over the real one with `os.replace`. The rename is atomic.
 
 ### 4. The file location depends on where I run the command
 
-The default path is `"env.json"`, relative to the current folder. Running from another folder creates a second store.
+The default path is `"env.json"`, relative to the current folder. Running from another folder creates a second store, and a second saved scan.
 
-It needs one fixed place per user: `~/.local/share/envmap/` on Linux and `%APPDATA%` on Windows. `platformdirs` does this, but the README promises no dependencies, so I'd have to do it by hand or drop the promise. The path belongs in `config.py`.
+It needs one fixed place per user: `~/.local/share/envmap/` on Linux and `%APPDATA%` on Windows. `platformdirs` does this, but I'd rather not add a second dependency, so I'd do it by hand. The path belongs in `config.py`.
 
-### 5. `env.json` should not be committed
+### 5. Environment type and real Python version
 
-It contains paths from my own machine. Either add it to `.gitignore` or, better, move it out of the repository with item 4.
-
-### 6. Reading the file is fragile
-
-- A corrupted file crashes `load_envs` with a `JSONDecodeError`.
-- `EnvInfo(**data)` fails as soon as a field is added, removed or renamed, because older files no longer match.
-
-The file needs a version number at the top (`{"version": 1, "envs": [...]}`), and loading should deal with a broken or unknown file on purpose: report it, and let a rescan rebuild it.
-
-## Things to add
-
-- **Environment type.** The scanner knows whether a folder is a venv or a conda environment when it finds one, but `discover` now only yields a boolean. It should yield the type, and the type should be saved.
-- **Scan date.** A `scanned_at` value for the file, and probably one per environment, for the "last used" column later.
-- **A message after saving.** Something like "Saved 15 environments to <path>", so the command doesn't end silently.
-- **The real Python version**, read from `pyvenv.cfg` or `conda-meta` without running anything.
+- The scanner knows whether a folder is a venv or a conda environment when it finds one, but `discover` yields only a boolean. It should yield the type, and the type should be saved.
+- The version should be read from `pyvenv.cfg` (venv) or `conda-meta` (conda) without running anything.
 
 ## Design questions I haven't answered
 
 - **Is the name an identifier?** The planned `envmap show <env>` needs a unique name. The current naming scheme can still produce collisions, and `p.parent.parent` fails for paths close to the root. I'm leaning towards the path being the real key, with the name only used for display and as a convenient way to type it.
-- **What should `middleware.py` be called?** Middleware sits between a request and a handler, and this file does neither. It builds objects and picks names, so `naming.py`, or a function inside `models.py`, would be more honest.
-- **What should be ignored?** `env.json` currently has entries from `envmap_backup/` and `sample_tree/`. Is the skip list the right place to handle that, or should the scan take an exclude option?
+- **What should be ignored?** A scan of the home folder also finds environments in backup copies of the project and in `sample_tree/`. Is the skip list the right place to handle that, or should the scan take an exclude option?
+- **Does the saved scan need an age limit?** Right now it's reused forever. Maybe the message is enough, since it already shows the date.
 
 ## Small cleanups
 
 - `models.py` imports `asdict` without using it.
-- `config.py` still imports `pydantic` without using it.
 - `store.py` mixes `"utf_8"` and `"utf-8"`. Both work, but pick one.
+- `config.py` still imports `pydantic` without using it.
+- `Snapshot | None` in `store.py` needs Python 3.10, while the README says 3.9+. Either raise the README to 3.10 or use `Optional`.
 
 ## Suggested order
 
-1. Items 2 and 3. They're small and stop the file from lying or breaking.
-2. Item 1, the merge rule, because the stale-environment and change-detection features depend on it.
-3. Items 4 and 5, the fixed location and `.gitignore`.
-4. The version number in the file (item 6), before the format changes again.
-5. The environment type, then the real Python version.
+1. The atomic write (3), because it's small and protects the scan.
+2. The environment type and real version (5), since the file format changes and I'd like to bump `version` once.
+3. The fixed location (4).
+4. The refresh-on-a-subfolder rule (1), when it starts to matter.
