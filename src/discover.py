@@ -1,7 +1,6 @@
 from pathlib import Path
 from config import home_dir, sample_dir, SKIP_FULL_PATHS, is_skipped_name, is_junction
 import os
-import sys
 import json  # conda-meta files are JSON
 import re  # to match the name of the python package file in conda-meta
 from collections.abc import Iterator  # type hint used to describe a generator
@@ -137,9 +136,12 @@ def read_conda_packages(env_path: Path) -> list[dict]:
         groups.setdefault(name, []).append((version, folder))
     for name, items in groups.items():
         known = found.get(name)
-        # conda's record stands when a complete .dist-info of the same version is on disk. A stale pip copy with a
-        # higher version can sit next to it (pillow, protobuf), and a half-deleted one has no METADATA (tensorflow)
-        if known and any(version_key(version) == version_key(known["version"]) and (site_packages / folder / "METADATA").exists()
+        # conda's record stands while conda's own .dist-info is still on disk (INSTALLER says conda), even when its
+        # version differs (pdfminer.six has 0.0.0). A stale pip copy with a higher version can sit next to it (pillow,
+        # protobuf). pip removes conda's copy when it replaces a package, and a half-deleted one has no INSTALLER
+        # (tensorflow). Older environments may lack INSTALLER, so a complete .dist-info of the same version also counts
+        if known and any(installer_of(site_packages / folder) == "conda"
+                         or (version_key(version) == version_key(known["version"]) and (site_packages / folder / "METADATA").exists())
                          for version, folder in items):
             continue
         # otherwise pip changed the package after conda installed it (or conda does not know it): the highest version wins
