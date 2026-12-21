@@ -2,18 +2,10 @@ import argparse
 from discover import discover
 from pathlib import Path
 from config import home_dir
-from render import show_scan_progress, print_results, print_table, console
+from render import show_scan_progress, print_results
 from store import save_envs , load_envs
 from models import build_env_list
-
-
-def print_env() -> None:
-    snapshot = load_envs()
-    if snapshot is None:  # nothing saved yet, so there is nothing to list
-        console.print("No saved scan yet. Run `scan` first.", markup=False)
-        return
-    caption = f"{len(snapshot.envs)} environments from the scan of {snapshot.root} made on {snapshot.scanned_at}"
-    print_table(snapshot.envs, caption)
+from inspector import print_env
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
