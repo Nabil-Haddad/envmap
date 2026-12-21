@@ -2,9 +2,18 @@ import argparse
 from discover import discover
 from pathlib import Path
 from config import home_dir
-from render import show_scan_progress, print_results
+from render import show_scan_progress, print_results, print_table, console
 from store import save_envs , load_envs
 from models import build_env_list
+
+
+def print_env() -> None:
+    snapshot = load_envs()
+    if snapshot is None:  # nothing saved yet, so there is nothing to list
+        console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return
+    caption = f"{len(snapshot.envs)} environments from the scan of {snapshot.root} made on {snapshot.scanned_at}"
+    print_table(snapshot.envs, caption)
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
@@ -40,9 +49,13 @@ def main():
     scan_parser.add_argument("path", nargs="?", type=Path, default=home_dir, help="Folder to scan (defaults to your home folder if omitted)")
     # a flag with no value: True when given, False otherwise
     scan_parser.add_argument("--refresh", action="store_true", help="Ignore the saved scan and scan again")
+    # Define the `list` subcommand: it takes no arguments
+    subparsers.add_parser("list", help="List the environments from the saved scan")
     args = parser.parse_args()
 
-    if args.command == "scan":
+    if args.command == "list":
+        print_env()
+    elif args.command == "scan":
         target_path = args.path.expanduser().resolve()
         if not target_path.exists():
               print(f"Error: Directory '{target_path}' does not exist.")
