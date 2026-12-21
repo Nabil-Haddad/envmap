@@ -1,6 +1,6 @@
 # Storage: what's done, what's open
 
-Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/models.py`, `src/store.py` and `src/cli.py`.
+Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/models.py`, `src/store.py`, `src/cli.py` and `src/inspector.py` (the `list` command reads the saved file through it).
 
 ## How it works now
 

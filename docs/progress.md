@@ -49,7 +49,8 @@ Worth remembering: conda environments are not always in `~/miniconda/envs`. They
 | `render.py` | The spinner with the live folder count, the results of a scan and the table for `list`. Only file that imports `rich`. |
 | `models.py` | `EnvInfo` and `Snapshot` dataclasses, and naming the environments. |
 | `store.py` | Saves and loads `env.json`. |
-| `cli.py` | Reads the arguments and runs the `scan` and `list` commands. For `scan` it checks the folder and decides between the saved scan and a new one. |
+| `inspector.py` | Inspects the saved data in `env.json`. For now it holds `print_env()`, the logic of `list`. Reading the details inside an environment will go here later. |
+| `cli.py` | Reads the arguments and runs the `scan` and `list` commands. For `scan` it checks the folder and decides between the saved scan and a new one. `list` is handed to `inspector.py`. |
 
 `argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner and the table.
 
