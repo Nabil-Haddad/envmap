@@ -1,5 +1,4 @@
 from dataclasses import dataclass, asdict
-from models import EnvInfo
 from pathlib import Path
 from config import GENERIC_NAMES
 from collections import Counter
@@ -10,7 +9,14 @@ class EnvInfo:
     path : str
     python_version : str
 
-    
+
+@dataclass
+class Snapshot:  # the result of one saved scan
+    root: str  # the folder that was scanned
+    scanned_at: str  # when the scan ran, as text like 2026-12-21T10:30:00
+    envs: list[EnvInfo]  # the environments found under root
+
+
 
 def build_env_list(found_paths: list[str]) -> list[EnvInfo]:
     paths = [Path(p) for p in found_paths]
@@ -36,7 +42,7 @@ def build_env_list(found_paths: list[str]) -> list[EnvInfo]:
         else:
             unique_name = name
             
-        env_list.append(EnvInfo(name=unique_name, path=str(p), python_version= 0.0))
+        env_list.append(EnvInfo(name=unique_name, path=str(p), python_version= "Unknown"))
         
     return env_list
 

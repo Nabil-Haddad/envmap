@@ -25,8 +25,8 @@ def show_scan_progress(folders: Iterable[tuple[str, bool]], target_path: Path) -
     return found_envs, scanned 
 
 
-def print_results(found_envs: list[str], scanned: int) -> None: 
-    console.print(f"Scanned {scanned:,} folders.") 
+def print_results(found_envs: list[str], header: str) -> None:  # header says where the results came from
+    console.print(header, markup=False, highlight=False)  # markup=False so brackets in paths are printed as they are
     if not found_envs:
         console.print("No virtual environments found.") 
         return 
