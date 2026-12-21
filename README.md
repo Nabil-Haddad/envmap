@@ -52,7 +52,7 @@ python src/cli.py scan ~/Projects   # scan one folder
 python src/cli.py scan --refresh    # ignore the saved scan and scan again
 ```
 
-It prints the path of each environment it finds and saves the list to `env.json` in the folder you run the command from. The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
+It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 

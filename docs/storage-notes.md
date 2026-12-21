@@ -5,7 +5,7 @@ Notes on saving the environments that a scan finds, and on reusing that saved sc
 ## How it works now
 
 - `models.py` has the `EnvInfo` dataclass (name, path, Python version), a `Snapshot` dataclass (scanned folder, scan time, environments) and `build_env_list`, which turns found paths into `EnvInfo` objects. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and if two names still collide, one more parent level is added. This used to live in a separate `middleware.py`.
-- `store.py` writes and reads `env.json`. The file is an object, not a bare list:
+- `store.py` writes and reads `env.json`, which lives in one fixed folder per user (see below). The file is an object, not a bare list:
 
   ```json
   {
@@ -24,10 +24,30 @@ Notes on saving the environments that a scan finds, and on reusing that saved sc
   4. Otherwise it scans, saves the result together with the scanned folder, and prints it.
 - A missing, corrupt or old-format `env.json` counts as "no saved scan", so the next scan rebuilds it.
 
+### Where the file lives
+
+`config.py` has `data_dir()`, and `STORE_FILE` is `data_dir() / "env.json"`:
+
+| System | Folder |
+|---|---|
+| Linux | `$XDG_DATA_HOME/envmap`, or `~/.local/share/envmap` if that variable isn't set |
+| Windows | `%LOCALAPPDATA%\envmap` |
+| macOS | `~/Library/Application Support/envmap` |
+
+Setting `ENVMAP_HOME` replaces all of this with a folder of my choice, which is also how I test without touching the real file. I used `LOCALAPPDATA` and not `APPDATA` on Windows, because `APPDATA` is the roaming folder and the paths in the file only make sense on one machine. Python inside WSL counts as Linux, so it has its own store, separate from the one Windows-side Python would use. I haven't run the Windows branch on a real Windows machine.
+
+`save_envs` creates the folder if it doesn't exist.
+
+### How the file is written
+
+`save_envs` writes the new content to a temporary file in the same folder, flushes it to disk, and then replaces `env.json` with `os.replace`. The replace is atomic, so `env.json` is always either the old complete file or the new complete one. If the write fails, the temporary file is deleted and `env.json` keeps its old content. If the process is killed outright, a stray `.tmp` file can stay behind.
+
 ## Done
 
 - **`python_version` is no longer `0.0`.** It holds the text `"Unknown"` until the real version is read.
-- **`env.json` is ignored by git.** It's in `.gitignore`.
+- **`env.json` is outside the repository.** It's in a per-user data folder now. The old `.gitignore` entry is only a safety net.
+- **The location no longer depends on the folder I run the command from.**
+- **The write is crash-safe.** Temporary file plus atomic replace.
 - **Reading the file is safer.** A broken file or an unknown format no longer crashes. I tested a missing file, a corrupt one and the old list-style one.
 - **The saved scan knows what it covered.** A first scan of a subfolder can no longer be reported later as if it were the whole machine.
 - **The scan time is saved** (once per file, not per environment).
@@ -47,19 +67,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 They're hidden when loading, but they stay in `env.json` until the next scan. The file isn't growing, because a scan replaces it, but it does hold stale entries. I could rewrite the file after filtering, or leave it, since the filter runs on every load.
 
-### 3. The write is not crash-safe
-
-`open(path, "w")` empties the file before anything is written. If the process dies halfway, I'm left with an empty or half-written file. That's the same kind of failure that damaged my git objects. Now that a broken file is treated as "no saved scan" nothing crashes, but I'd lose the scan.
-
-The usual fix is to write to a temporary file in the same folder and rename it over the real one with `os.replace`. The rename is atomic.
-
-### 4. The file location depends on where I run the command
-
-The default path is `"env.json"`, relative to the current folder. Running from another folder creates a second store, and a second saved scan.
-
-It needs one fixed place per user: `~/.local/share/envmap/` on Linux and `%APPDATA%` on Windows. `platformdirs` does this, but I'd rather not add a second dependency, so I'd do it by hand. The path belongs in `config.py`.
-
-### 5. Environment type and real Python version
+### 3. Environment type and real Python version
 
 - The scanner knows whether a folder is a venv or a conda environment when it finds one, but `discover` yields only a boolean. It should yield the type, and the type should be saved.
 - The version should be read from `pyvenv.cfg` (venv) or `conda-meta` (conda) without running anything.
@@ -79,7 +87,6 @@ It needs one fixed place per user: `~/.local/share/envmap/` on Linux and `%APPDA
 
 ## Suggested order
 
-1. The atomic write (3), because it's small and protects the scan.
-2. The environment type and real version (5), since the file format changes and I'd like to bump `version` once.
-3. The fixed location (4).
-4. The refresh-on-a-subfolder rule (1), when it starts to matter.
+1. The environment type and real version (3). The file format changes, and I'd like to bump `version` once.
+2. The refresh-on-a-subfolder rule (1), when it starts to matter.
+3. Cleaning stale entries out of the file (2), if I decide it's worth it.

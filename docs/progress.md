@@ -12,7 +12,7 @@ python src/cli.py scan --refresh            # ignore the saved scan and scan aga
 
 It prints the path of every Python environment it finds. On my machine it finds all 11 real ones (4 conda, 7 venv) in about 0.2 seconds. That number is a warm run, with the directory entries already cached by Linux. A cold run will be slower, and I haven't timed one yet.
 
-The first scan saves the result to `env.json`. After that, `scan` loads the saved result instead of walking the disk again. The details are in `docs/storage-notes.md`.
+The first scan saves the result to `env.json` in a fixed per-user folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). After that, `scan` loads the saved result instead of walking the disk again. The details are in `docs/storage-notes.md`.
 
 ## How the scanner works
 
@@ -70,7 +70,6 @@ Worth remembering: conda environments are not always in `~/miniconda/envs`. They
 
 ## Next
 
-1. Make the write to `env.json` crash-safe.
-2. Return the environment type and read the real Python version, then bump the file's `version`.
-3. Move `env.json` to a fixed per-user folder.
-4. Time a cold scan and decide whether the skip lists need work.
+1. Return the environment type and read the real Python version, then bump the file's `version`.
+2. Time a cold scan and decide whether the skip lists need work.
+3. Decide what `--refresh` of a subfolder should do to the saved scan.
