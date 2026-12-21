@@ -65,7 +65,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 ### 2. Deleted environments stay in the file
 
-They're hidden when loading, but they stay in `env.json` until the next scan. The file isn't growing, because a scan replaces it, but it does hold stale entries. I could rewrite the file after filtering, or leave it, since the filter runs on every load.
+`scan` hides them when it loads the saved scan, but `list` shows the file as it is, so a deleted environment still appears in the table. They stay in `env.json` until the next scan. The file isn't growing, because a scan replaces it, but it does hold stale entries. I could rewrite the file after filtering, or leave it, since the filter runs on every load.
 
 ### 3. Environment type and real Python version
 

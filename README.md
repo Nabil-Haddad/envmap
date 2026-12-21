@@ -35,7 +35,7 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 | Register a new environment quickly from the command line | Planned |
 | Detect changes made to an environment, so I can accept (or reject) them | Planned |
 | Notice when an environment no longer exists and remove it from the store | Planned |
-| List all environments with their details and contents | Planned |
+| List all environments with their details and contents | First version working (name, path and Python version only) |
 | Search by library, by version, or by several at once | Planned |
 | Print the path of an environment's folder | Planned |
 | GPU-aware search: which envs hold GPU-capable builds of TensorFlow, PyTorch, JAX... | Planned |
@@ -43,16 +43,17 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 
 ## Try it
 
-Scanning is the only part that works for now. Install the one dependency, then run it from the project folder:
+Scanning and listing are the only parts that work for now. Install the one dependency, then run it from the project folder:
 
 ```bash
 python -m pip install rich
 python src/cli.py scan              # scan your home folder
 python src/cli.py scan ~/Projects   # scan one folder
 python src/cli.py scan --refresh    # ignore the saved scan and scan again
+python src/cli.py list              # show the saved environments as a table
 ```
 
-It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
+It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. `list` never scans: it prints a table of what the last scan saved (name, Python version and path; the version shows as `Unknown` for now). On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 

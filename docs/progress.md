@@ -8,9 +8,12 @@ Where envmap stands: a scanner that finds environments, a spinner while it works
 python src/cli.py scan                      # scan the home folder, or load the saved scan
 python src/cli.py scan ~/Projects           # one folder (uses the saved scan if it covers it)
 python src/cli.py scan --refresh            # ignore the saved scan and scan again
+python src/cli.py list                      # show the saved environments as a table
 ```
 
 It prints the path of every Python environment it finds. On my machine it finds all 11 real ones (4 conda, 7 venv) in about 0.2 seconds. That number is a warm run, with the directory entries already cached by Linux. A cold run will be slower, and I haven't timed one yet.
+
+`list` never scans. It reads the saved result and prints a table with the name, Python version and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
 
 The first scan saves the result to `env.json` in a fixed per-user folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). After that, `scan` loads the saved result instead of walking the disk again. The details are in `docs/storage-notes.md`.
 
@@ -43,12 +46,12 @@ Worth remembering: conda environments are not always in `~/miniconda/envs`. They
 | File | Job |
 |---|---|
 | `discover.py` | Walks the tree and yields folders. Doesn't print. |
-| `render.py` | The spinner with the live folder count, and printing the results. Only file that imports `rich`. |
+| `render.py` | The spinner with the live folder count, the results of a scan and the table for `list`. Only file that imports `rich`. |
 | `models.py` | `EnvInfo` and `Snapshot` dataclasses, and naming the environments. |
 | `store.py` | Saves and loads `env.json`. |
-| `cli.py` | Reads the arguments, checks the folder, and decides between the saved scan and a new one. |
+| `cli.py` | Reads the arguments and runs the `scan` and `list` commands. For `scan` it checks the folder and decides between the saved scan and a new one. |
 
-`argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner.
+`argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner and the table.
 
 ## Mistakes worth writing down
 
