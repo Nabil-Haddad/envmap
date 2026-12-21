@@ -11,16 +11,16 @@ from models import EnvInfo
 console = Console()  
 
 
-def show_scan_progress(folders: Iterable[tuple[str, bool, str | None]], target_path: Path) -> tuple[list[tuple[str, str]], int]:
+def show_scan_progress(folders: Iterable[tuple[str, bool, str | None, str | None]], target_path: Path) -> tuple[list[tuple[str, str, str]], int]:
     found_envs = []  # paths of the environments found so far
     scanned = 0  # number of folders visited so far
 
     with Progress(SpinnerColumn(), TextColumn("{task.description}"), TimeElapsedColumn(), console=console, transient=True) as progress:
         task = progress.add_task(f"Scanning {target_path}", total=None) 
-        for dirpath, is_env , env_type in folders:  # the generator gives one folder at a time
-            scanned += 1 
-            if is_env:  
-                found_envs.append((dirpath , env_type))  # if it is an env keep it
+        for dirpath, is_env , env_type, python_version in folders:  # the generator gives one folder at a time
+            scanned += 1
+            if is_env:
+                found_envs.append((dirpath , env_type, python_version))  # if it is an env keep it
             # Refreshing the text on every folder would slow the scan, so refresh every 200 folders or on each find
             if scanned % 200 == 0 or is_env:
                 progress.update(task, description=f"Scanned {scanned:,} folders, found {len(found_envs)} environments")

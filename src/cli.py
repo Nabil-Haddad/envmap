@@ -27,7 +27,7 @@ def default_scan(target_path: Path, refresh: bool) -> None:
         found_envs, scanned = show_scan_progress(results, target_path)  # run the scan while showing the spinner
         # save the envs, together with the folder that was scanned
         save_envs(build_env_list(found_envs), target_path)
-        found_envs = [path for path, _ in found_envs]  # the scan gives (path, type) pairs, printing needs only the paths
+        found_envs = [path for path, *_ in found_envs]  # the scan gives (path, type, version) triples, printing needs only the paths
         header = f"Scanned {scanned:,} folders."
     # both branches give a list of path strings, so one function can print either
     print_results(found_envs, header)  # print the summary and the environment paths
