@@ -1,6 +1,5 @@
 import os
 import sys
-import pydantic
 from pathlib import Path
 
 
