@@ -40,11 +40,44 @@ SKIP_DIRS = {
     "Trash",
     "snap",
     ".docker",
+    "$Recycle.Bin",  # Windows
+    "System Volume Information",  # Windows
 }
 SKIP_FULL_PATHS = {
     home_dir / ".config/google-chrome",
     home_dir / ".local/share/Trash",
+    # Windows: big folders of caches and installed programs that never hold environments.
+    # AppData itself is not skipped, because Poetry keeps its environments in AppData\Local\pypoetry.
+    home_dir / "AppData/Local/Microsoft",
+    home_dir / "AppData/Local/Temp",
+    home_dir / "AppData/Local/Packages",
+    home_dir / "AppData/Local/Google",
+    home_dir / "AppData/Local/npm-cache",
+    home_dir / "AppData/Roaming/Microsoft",
+    home_dir / "AppData/Roaming/npm",
 }
+
+IS_WINDOWS = sys.platform == "win32"
+if IS_WINDOWS and "SystemRoot" in os.environ:
+    SKIP_FULL_PATHS.add(Path(os.environ["SystemRoot"]))  # C:\Windows
+
+# Windows folder names are not case sensitive, so compare them in lower case there
+_SKIP_NAMES = {name.casefold() for name in SKIP_DIRS} if IS_WINDOWS else set(SKIP_DIRS)
+
+
+def is_skipped_name(name: str) -> bool:
+    return (name.casefold() if IS_WINDOWS else name) in _SKIP_NAMES
+
+
+def is_junction(path: Path) -> bool:
+    # A Windows junction is a folder link that os.walk does not recognise, so following it can loop forever
+    if not IS_WINDOWS:
+        return False  # no junctions on other systems, so no system call is needed
+    try:
+        # 0xA0000003 is the reparse tag Windows gives to junctions (stat.IO_REPARSE_TAG_MOUNT_POINT, Windows only)
+        return getattr(path.lstat(), "st_reparse_tag", 0) == 0xA0000003
+    except OSError:
+        return False
 
 GENERIC_NAMES = {".venv", "venv", "env", ".env"}
 

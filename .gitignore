@@ -3,5 +3,4 @@ sample_tree/
 */__pycache__/
 *.py[cod]
 walk_demo.py
-env.json
 try.py

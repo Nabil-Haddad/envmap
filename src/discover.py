@@ -1,5 +1,5 @@
 from pathlib import Path
-from config import home_dir, sample_dir, SKIP_DIRS, SKIP_FULL_PATHS
+from config import home_dir, sample_dir, SKIP_FULL_PATHS, is_skipped_name, is_junction
 import os
 import sys
 import json  # conda-meta files are JSON
@@ -55,7 +55,7 @@ def discover(path: Path) -> Iterator[tuple[str, bool, str | None, str | None]]: 
     for dirpath, dirnames, filenames in os.walk(path):
         current_dir = Path(dirpath)
         # 1. Remove skipped folders in-place so os.walk never enters them
-        dirnames[:] = [ d for d in dirnames if d not in SKIP_DIRS and (current_dir / d) not in SKIP_FULL_PATHS ]
+        dirnames[:] = [ d for d in dirnames if not is_skipped_name(d) and (current_dir / d) not in SKIP_FULL_PATHS and not is_junction(current_dir / d) ]
         # 2. Check if the current folder is a virtual environment
         is_env = "pyvenv.cfg" in filenames or "conda-meta" in dirnames  # True for a venv or a conda env
         python_version = None  # stays None for folders that are not environments
