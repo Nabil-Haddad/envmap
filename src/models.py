@@ -8,6 +8,7 @@ class EnvInfo:
     name: str
     path : str
     python_version : str
+    type : str
 
 
 @dataclass
@@ -18,12 +19,12 @@ class Snapshot:  # the result of one saved scan
 
 
 
-def build_env_list(found_paths: list[str]) -> list[EnvInfo]:
-    paths = [Path(p) for p in found_paths]
-    
+def build_env_list(found_envs: list[tuple[str, str]]) -> list[EnvInfo]:
+    paths = [(Path(p), type_env) for p , type_env in found_envs]  # each item is one (path, type) pair
+
     # Step 1: Assign smart initial names
     raw_names = []
-    for p in paths:
+    for p , _ in paths:  # the type is not needed to choose a name
         if p.name in GENERIC_NAMES:
             # e.g., "Deployable_web_app/.venv"
             raw_names.append(f"{p.parent.name}/{p.name}")
@@ -35,14 +36,14 @@ def build_env_list(found_paths: list[str]) -> list[EnvInfo]:
     counts = Counter(raw_names)
     
     env_list = []
-    for p, name in zip(paths, raw_names):
+    for (p, type_env), name in zip(paths, raw_names):  # unpack the pair while looping
         if counts[name] > 1:
             # Add one more parent level to disambiguate: "Learning_projects/api/.venv"
             unique_name = f"{p.parent.parent.name}/{name}"
         else:
             unique_name = name
             
-        env_list.append(EnvInfo(name=unique_name, path=str(p), python_version= "Unknown"))
+        env_list.append(EnvInfo(name=unique_name, path=str(p), python_version= "Unknown", type=type_env))
         
     return env_list
 
