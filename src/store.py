@@ -2,14 +2,15 @@ import json
 import os
 import tempfile
 from dataclasses import asdict
-from datetime import datetime  # used to record when a scan ran
+from datetime import datetime 
+from config import STORE_FILE
 from models import EnvInfo, Snapshot
 from pathlib import Path
 
 FORMAT_VERSION = 1  # bump this when the layout of the file changes, so old files are ignored
 
 
-def save_envs(envs: list[EnvInfo], root: Path, filepath : str = "env.json")-> None:
+def save_envs(envs: list[EnvInfo], root: Path, filepath : Path = STORE_FILE)-> None:
     # the file is now an object: format version, scanned folder, scan time and the environments
     data = {
         "version": FORMAT_VERSION,
@@ -19,10 +20,12 @@ def save_envs(envs: list[EnvInfo], root: Path, filepath : str = "env.json")-> No
         "envs": [asdict(env) for env in envs],
     }
 
+    filepath = Path(filepath)
+    filepath.parent.mkdir(parents=True, exist_ok=True)  # the data folder may not exist yet
     # write to a temp file next to the target, then swap it in, so a crash never leaves a half-written env.json
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=Path(filepath).resolve().parent, suffix=".tmp", delete=False) as f:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=filepath.resolve().parent, suffix=".tmp", delete=False) as f:
             tmp_path = f.name
             json.dump(data, f, indent=2)
             f.flush()
@@ -34,7 +37,7 @@ def save_envs(envs: list[EnvInfo], root: Path, filepath : str = "env.json")-> No
         raise
 
 
-def load_envs(filepath : str = "env.json") -> Snapshot | None:
+def load_envs(filepath : Path = STORE_FILE) -> Snapshot | None:
     # Verify that the path exist
     if not Path(filepath).exists():
         return None
