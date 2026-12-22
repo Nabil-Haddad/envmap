@@ -9,6 +9,7 @@ python src/cli.py scan                      # scan the home folder, or load the 
 python src/cli.py scan ~/Projects           # one folder (uses the saved scan if it covers it)
 python src/cli.py scan --refresh            # ignore the saved scan and scan again
 python src/cli.py scan --update             # rescan, show what changed, and ask before saving
+python src/cli.py register ~/Projects/api/.venv   # add or refresh one environment without scanning
 python src/cli.py list                      # show the saved environments as a table
 python src/cli.py show ragas                # one environment with every library installed in it
 python src/cli.py find torch        # which environments contain torch, and which version
@@ -24,6 +25,8 @@ The comparison uses dictionaries and not lists. Environments are keyed by path, 
 
 One thing it showed me: my first saved file was older than the rule for packages with two records, so the update listed `pdfminer-six 0.0.0` as removed and `pdfminer.six 20251230` as added. That isn't a bug in the comparison. The old file had the wrong record, and accepting the update fixed it.
 
+`register <path>` puts one environment into the saved scan without walking the disk. `register_env()` in `cli.py` checks the path, looks at the folder with `inspect_folder()` and rebuilds the list: if the path is already saved its entry is replaced, otherwise the environment is added, and the names are rebuilt for the whole list so a collision still gets resolved. It doesn't ask for confirmation, since I typed the path on purpose. It refuses a folder that doesn't exist, one that is not an environment (no `pyvenv.cfg` and no `conda-meta`), and one outside the scanned folder. That last rule is a shortcut. The saved file has one `root`, and `scan --update` only rescans it, so an environment outside it would be reported as deleted the next time. Allowing it would need the file to remember the registered paths separately, which I'm leaving for later. The scan time in the file stays the one of the real scan, because registering isn't a scan.
+
 `list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
 
 `show <name>` also never scans. It takes the name that `list` shows (case doesn't matter) or the full path, and prints a panel with the type, Python version, path and package count, followed by a table of every library with its version and whether conda or pip installed it. If the name is unknown it suggests similar ones, and if two environments share a name it asks for the path.
@@ -34,7 +37,7 @@ The first scan saves the result to `env.json` in a fixed per-user folder (`~/.lo
 
 ## How the scanner works
 
-The code is in `src/discover.py`. It walks the tree with `os.walk` and checks every folder for a marker:
+The code is in `src/discover.py`. It walks the tree with `os.walk` and checks every folder for a marker. The check itself is a separate function, `inspect_folder()`, so `register` can use it on one folder without a walk:
 
 - a `pyvenv.cfg` file means a venv-style environment (venv, virtualenv, uv)
 - a `conda-meta/` folder means a conda environment
@@ -100,12 +103,12 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 
 | File | Job |
 |---|---|
-| `discover.py` | Walks the tree and yields each folder with its type, Python version and installed packages. Doesn't print. |
+| `discover.py` | Walks the tree and yields each folder with its type, Python version and installed packages. `inspect_folder()` is the check for one folder, also used by `register`. Doesn't print. |
 | `render.py` | The spinner with the live folder count, the results of a scan, the changes of `scan --update`, the table for `list`, the matches of `find` and the panel and package table for `show`. Only file that imports `rich`. |
 | `models.py` | `EnvInfo` (with its packages), `Snapshot`, `EnvChange` and `ScanChanges` dataclasses, and naming the environments. |
 | `store.py` | Saves and loads `env.json`. |
 | `inspector.py` | Inspects the saved data in `env.json`: `print_env()` is the logic of `list`, and `show_env()` prints one environment found by name or path, and `find_packages()` searches all of them for libraries and versions, and `diff_scans()` compares a saved scan with a new one. |
-| `cli.py` | Reads the arguments and runs the `scan`, `list`, `show` and `find` commands. For `scan` it checks the folder and decides between the saved scan and a new one, and `scan --update` runs `update_scan()` and asks before saving. `list`, `show` and `find` are handed to `inspector.py`. |
+| `cli.py` | Reads the arguments and runs the `scan`, `register`, `list`, `show` and `find` commands. For `scan` it checks the folder and decides between the saved scan and a new one, `scan --update` runs `update_scan()` and asks before saving, and `register` runs `register_env()`. `list`, `show` and `find` are handed to `inspector.py`. |
 
 `argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner and the table.
 

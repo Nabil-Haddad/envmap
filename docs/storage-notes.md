@@ -27,6 +27,7 @@ Notes on saving the environments that a scan finds, and on reusing that saved sc
   2. It reuses it only if the folder I asked for is the scanned folder or inside it.
   3. It keeps only the environments inside the requested folder, and hides the ones whose folder no longer exists.
   4. Otherwise it scans, saves the result together with the scanned folder, and prints it.
+- `register` changes one entry of the saved scan and keeps `root` and the scan time as they were. It only accepts folders inside `root`, so the rule that `scan --update` rescans `root` stays true.
 - A missing, corrupt or old-format `env.json` counts as "no saved scan", so the next scan rebuilds it.
 
 ### Where the file lives
