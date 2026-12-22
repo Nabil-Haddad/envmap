@@ -1,6 +1,6 @@
 from pathlib import Path
 from discover import normalize_name  # the same name rule the scan uses
-from render import print_table, print_env_details, print_matches, console
+from render import print_table, print_env_details, print_matches, console, err_console
 from store import load_envs
 from models import EnvInfo, EnvChange, ScanChanges
 
@@ -25,12 +25,12 @@ def find_env(snapshot, name: str):
         message = f"No environment named '{name}'."
         if close:
             message += " Did you mean: " + ", ".join(close) + "?"
-        console.print(message, markup=False, highlight=False)
+        err_console.print(message, markup=False, highlight=False)
         return None
     if len(matches) > 1:  # two environments can end up with the same name
-        console.print(f"More than one environment is named '{name}'. Use its path instead:", markup=False, highlight=False)
+        err_console.print(f"More than one environment is named '{name}'. Use its path instead:", markup=False, highlight=False)
         for env in matches:
-            console.print(f"  {env.path}", markup=False, highlight=False)
+            err_console.print(f"  {env.path}", markup=False, highlight=False)
         return None
     return matches[0]
 
@@ -60,6 +60,19 @@ def show_env(name: str) -> None:
     env = find_env(snapshot, name)
     if env is not None:
         print_env_details(env)
+
+
+def path_env(name: str) -> bool:
+    # prints only the folder of one environment, so `cd "$(envmap path name)"` works; messages go to stderr
+    snapshot = load_envs()
+    if snapshot is None:
+        err_console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return False
+    env = find_env(snapshot, name)
+    if env is None:
+        return False
+    print(env.path)  # plain print: rich would wrap a long path at the terminal width
+    return True
 
 
 def parse_spec(spec: str) -> tuple[str, str | None]:

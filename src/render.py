@@ -10,7 +10,8 @@ from models import EnvInfo, ScanChanges
 
 
 # one console shared by the spinner and all the output
-console = Console()  
+console = Console()
+err_console = Console(stderr=True)  # messages that must not end up in the output of `$(...)`  
 
 
 def show_scan_progress(folders: Iterable[tuple[str, bool, str | None, str | None, list[dict] | None]], target_path: Path) -> tuple[list[tuple[str, str, str, list[dict]]], int]:

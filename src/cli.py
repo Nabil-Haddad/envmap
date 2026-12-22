@@ -7,7 +7,7 @@ from config import home_dir
 from render import show_scan_progress, print_results, print_changes, console
 from store import save_envs , load_envs
 from models import build_env_list , Snapshot
-from inspector import print_env, show_env, find_packages, diff_scans
+from inspector import print_env, show_env, find_packages, diff_scans, path_env
 
 
 def update_scan():
@@ -97,6 +97,9 @@ def main():
     # Define the `register` subcommand: add one environment without scanning
     register_parser = subparsers.add_parser("register", help="Add one environment inside the scanned folder to the saved scan")
     register_parser.add_argument("path", type=Path, help="Folder of the environment")
+    # Define the `path` subcommand: print the folder of one environment
+    path_parser = subparsers.add_parser("path", help="Print the folder of an environment")
+    path_parser.add_argument("name", help="Name of the environment as shown by `list` (or its path)")
     # Define the `list` subcommand: it takes no arguments
     subparsers.add_parser("list", help="List the environments from the saved scan")
     # Define the `show` subcommand: one environment with everything installed in it
@@ -111,6 +114,9 @@ def main():
         print_env()
     elif args.command == "register":
         register_env(args.path)
+    elif args.command == "path":
+        if not path_env(args.name):
+            sys.exit(1)  # so `cd "$(...)"` and && chains stop on a failed lookup
     elif args.command == "show":
         show_env(args.name)
     elif args.command == "find":
