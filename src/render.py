@@ -6,7 +6,7 @@ from collections import Counter
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text  # a cell made from Text is printed as is, never read as markup
-from models import EnvInfo
+from models import EnvInfo, ScanChanges
 
 
 # one console shared by the spinner and all the output
@@ -79,6 +79,32 @@ def print_matches(found: list[tuple[EnvInfo, list[dict]]], caption: str) -> None
             table.add_row(Text(env.name if first else ""), Text(env.type if first else ""),
                           Text(package["name"]), Text(package["version"]), Text(package["source"]))
     console.print(table)
+
+
+def print_changes(changes: ScanChanges) -> None:
+    # what a scan found different from the saved one; every value is plain Text, never read as markup
+    def line(sign: str, style: str, text: str) -> None:
+        console.print(Text(f"  {sign} {text}", style=style))
+
+    for env in changes.new_envs:
+        console.print(Text(f"New environment: {env.name}", style="bold green"))
+        line("+", "green", f"{env.type}, Python {env.python_version}, {len(env.packages)} packages, {env.path}")
+    for env in changes.deleted_envs:
+        console.print(Text(f"Deleted environment: {env.name}", style="bold red"))
+        line("-", "red", env.path)
+    for change in changes.changed_envs:
+        console.print(Text(f"Changed: {change.name}", style="bold yellow"))
+        if change.type:
+            line("~", "yellow", f"type {change.type[0]} -> {change.type[1]}")
+        if change.python_version:
+            line("~", "yellow", f"Python {change.python_version[0]} -> {change.python_version[1]}")
+        for p in change.added:
+            line("+", "green", f"{p['name']} {p['version']}")
+        for p in change.removed:
+            line("-", "red", f"{p['name']} {p['version']}")
+        for name, before, after in change.changed:
+            line("~", "yellow", f"{name} {before} -> {after}")
+    console.print(Text(f"{len(changes.new_envs)} new, {len(changes.deleted_envs)} deleted, {len(changes.changed_envs)} changed environments."))
 
 
 def print_results(found_envs: list[str], header: str) -> None:  # header says where the results came from

@@ -1,11 +1,28 @@
 import argparse
+import sys
 from discover import discover
 from pathlib import Path
 from config import home_dir
-from render import show_scan_progress, print_results
+from render import show_scan_progress, print_results, print_changes, console
 from store import save_envs , load_envs
-from models import build_env_list
-from inspector import print_env, show_env, find_packages
+from models import build_env_list , Snapshot
+from inspector import print_env, show_env, find_packages, diff_scans
+
+
+def update_scan():
+    # rescans the folder of the saved scan and compares the result with it; saves nothing
+    # returns (changes, new environments, scanned folder), or None when it cannot run
+    snapshot = load_envs()
+    if snapshot is None:
+        console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return None
+    root = Path(snapshot.root)  # the same folder as before, or environments outside a smaller one would look deleted
+    if not root.exists():
+        console.print(f"The scanned folder '{root}' no longer exists.", markup=False, highlight=False)
+        return None
+    found_envs, _ = show_scan_progress(discover(root), root)
+    new_envs = build_env_list(found_envs)
+    return diff_scans(snapshot.envs, new_envs), new_envs, root
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
@@ -42,6 +59,7 @@ def main():
     scan_parser.add_argument("path", nargs="?", type=Path, default=home_dir, help="Folder to scan (defaults to your home folder if omitted)")
     # a flag with no value: True when given, False otherwise
     scan_parser.add_argument("--refresh", action="store_true", help="Ignore the saved scan and scan again")
+    scan_parser.add_argument("--update", action="store_true", help="Rescan the folder of the saved scan, show what changed and ask before saving it (the path is ignored)")
     # Define the `list` subcommand: it takes no arguments
     subparsers.add_parser("list", help="List the environments from the saved scan")
     # Define the `show` subcommand: one environment with everything installed in it
@@ -58,6 +76,24 @@ def main():
         show_env(args.name)
     elif args.command == "find":
         find_packages(args.specs)
+    elif args.command == "scan" and args.update:
+        if args.refresh:
+            parser.error("--update and --refresh cannot be used together")
+        result = update_scan()
+        if result is None:
+            return
+        changes, new_envs, root = result
+        if not changes.has_changes:
+            console.print("No changes since the saved scan.", markup=False)
+            return
+        print_changes(changes)
+        # anything but a clear yes leaves the saved scan untouched
+        answer = input("Save these changes? [y/N] ").strip().lower() if sys.stdin.isatty() else "n"
+        if answer in ("y", "yes"):
+            save_envs(new_envs, root)
+            console.print("Saved.", markup=False)
+        else:
+            console.print("Nothing was saved.", markup=False)
     elif args.command == "scan":
         target_path = args.path.expanduser().resolve()
         if not target_path.exists():

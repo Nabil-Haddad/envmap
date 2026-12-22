@@ -2,6 +2,7 @@ from pathlib import Path
 from discover import normalize_name  # the same name rule the scan uses
 from render import print_table, print_env_details, print_matches, console
 from store import load_envs
+from models import EnvInfo, EnvChange, ScanChanges
 
 
 def print_env() -> None:
@@ -89,3 +90,27 @@ def find_packages(specs: list[str]) -> None:
         console.print(f"No environment contains {label}.", markup=False, highlight=False)
         return
     print_matches(found, f"{len(found)} of {len(snapshot.envs)} environments contain {label}")
+
+
+def diff_scans(old_envs: list[EnvInfo], new_envs: list[EnvInfo]) -> ScanChanges:
+    # dictionaries keyed by path (names can collide), so each lookup is O(1) instead of a search through a list
+    old = {env.path: env for env in old_envs}
+    new = {env.path: env for env in new_envs}
+    deleted_envs = [old[path] for path in old.keys() - new.keys()]
+    added_envs = [new[path] for path in new.keys() - old.keys()]
+    changed_envs = []
+    for path in old.keys() & new.keys():  # the environments present in both scans
+        before, after = old[path], new[path]
+        old_pkgs = {p["name"]: p for p in before.packages}
+        new_pkgs = {p["name"]: p for p in after.packages}
+        added = [new_pkgs[n] for n in new_pkgs.keys() - old_pkgs.keys()]
+        removed = [old_pkgs[n] for n in old_pkgs.keys() - new_pkgs.keys()]
+        changed = [(n, old_pkgs[n]["version"], new_pkgs[n]["version"])
+                   for n in old_pkgs.keys() & new_pkgs.keys() if old_pkgs[n]["version"] != new_pkgs[n]["version"]]
+        env_type = (before.type, after.type) if before.type != after.type else None
+        python = (before.python_version, after.python_version) if before.python_version != after.python_version else None
+        if added or removed or changed or env_type or python:
+            changed_envs.append(EnvChange(after.name, path, env_type, python, sorted(added, key=lambda p: p["name"]),
+                                          sorted(removed, key=lambda p: p["name"]), sorted(changed)))
+    by_name = lambda envs: sorted(envs, key=lambda e: e.name.casefold())
+    return ScanChanges(by_name(added_envs), by_name(deleted_envs), sorted(changed_envs, key=lambda c: c.name.casefold()))

@@ -19,6 +19,27 @@ class Snapshot:  # the result of one saved scan
     envs: list[EnvInfo]  # the environments found under root
 
 
+@dataclass
+class EnvChange:  # what changed inside one environment that exists in both scans
+    name: str
+    path: str
+    type: tuple[str, str] | None  # (old, new), or None when unchanged
+    python_version: tuple[str, str] | None
+    added: list[dict]  # packages that are new
+    removed: list[dict]  # packages that are gone
+    changed: list[tuple[str, str, str]]  # (package, old version, new version)
+
+
+@dataclass
+class ScanChanges:  # the difference between the saved scan and a new one
+    new_envs: list[EnvInfo]
+    deleted_envs: list[EnvInfo]
+    changed_envs: list[EnvChange]
+
+    @property
+    def has_changes(self) -> bool:
+        return bool(self.new_envs or self.deleted_envs or self.changed_envs)
+
 
 def build_env_list(found_envs: list[tuple[str, str, str, list[dict]]]) -> list[EnvInfo]:
     paths = [(Path(p), type_env, version, packages) for p , type_env, version, packages in found_envs]  # each item is (path, type, version, packages)
