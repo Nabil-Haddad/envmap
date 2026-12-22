@@ -10,12 +10,12 @@ from pathlib import Path
 FORMAT_VERSION = 3  # bump this when the layout of the file changes, so old files are ignored
 
 
-def save_envs(envs: list[EnvInfo], root: Path, filepath : Path = STORE_FILE)-> None:
+def save_envs(envs: list[EnvInfo], root: Path, filepath : Path = STORE_FILE, scanned_at: str | None = None)-> None:
     # the file is now an object: format version, scanned folder, scan time and the environments
     data = {
         "version": FORMAT_VERSION,
         "root": str(root),  # remember which folder this scan covered
-        "scanned_at": datetime.now().isoformat(timespec="seconds"),  # local time, no microseconds
+        "scanned_at": scanned_at or datetime.now().isoformat(timespec="seconds"),  # local time, no microseconds; a caller that changed one entry keeps the scan time
         # converts each EnvInfo object into a plain dict
         "envs": [asdict(env) for env in envs],
     }

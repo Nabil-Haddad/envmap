@@ -1,6 +1,7 @@
 import argparse
 import sys
-from discover import discover
+import os
+from discover import discover, inspect_folder
 from pathlib import Path
 from config import home_dir
 from render import show_scan_progress, print_results, print_changes, console
@@ -23,6 +24,39 @@ def update_scan():
     found_envs, _ = show_scan_progress(discover(root), root)
     new_envs = build_env_list(found_envs)
     return diff_scans(snapshot.envs, new_envs), new_envs, root
+
+
+def register_env(path: Path) -> None:
+    # adds one environment to the saved scan, or refreshes it if it is already there; no scan of the disk
+    snapshot = load_envs()
+    if snapshot is None:
+        console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return
+    path = path.expanduser().resolve()  # one spelling per folder, so it cannot be saved twice
+    root = Path(snapshot.root)
+    if not path.is_dir():
+        console.print(f"'{path}' is not a folder.", markup=False, highlight=False)
+        return
+    if not path.is_relative_to(root):  # the saved scan has one root, and update rescans only that folder
+        console.print(f"'{path}' is outside the scanned folder '{root}'.", markup=False, highlight=False)
+        return
+    with os.scandir(path) as entries:
+        items = list(entries)
+    dirnames = [e.name for e in items if e.is_dir()]
+    filenames = [e.name for e in items if e.is_file()]
+    is_env, env_type, python_version, packages = inspect_folder(path, dirnames, filenames)
+    if not is_env:
+        console.print(f"'{path}' is not an environment: no pyvenv.cfg and no conda-meta folder.", markup=False, highlight=False)
+        return
+    # the saved environments, as the tuples build_env_list takes, without the entry for this path
+    found = [(env.path, env.type, env.python_version, env.packages) for env in snapshot.envs if Path(env.path) != path]
+    updated = len(found) != len(snapshot.envs)
+    found.append((str(path), env_type, python_version, packages))
+    envs = build_env_list(found)  # names are rebuilt for the whole list, so a collision is still resolved
+    save_envs(envs, root, scanned_at=snapshot.scanned_at)
+    name = next(env.name for env in envs if Path(env.path) == path)
+    verb = "Updated" if updated else "Added"
+    console.print(f"{verb} {name}: {env_type}, Python {python_version}, {len(packages)} packages.", markup=False, highlight=False)
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
@@ -60,6 +94,9 @@ def main():
     # a flag with no value: True when given, False otherwise
     scan_parser.add_argument("--refresh", action="store_true", help="Ignore the saved scan and scan again")
     scan_parser.add_argument("--update", action="store_true", help="Rescan the folder of the saved scan, show what changed and ask before saving it (the path is ignored)")
+    # Define the `register` subcommand: add one environment without scanning
+    register_parser = subparsers.add_parser("register", help="Add one environment inside the scanned folder to the saved scan")
+    register_parser.add_argument("path", type=Path, help="Folder of the environment")
     # Define the `list` subcommand: it takes no arguments
     subparsers.add_parser("list", help="List the environments from the saved scan")
     # Define the `show` subcommand: one environment with everything installed in it
@@ -72,6 +109,8 @@ def main():
 
     if args.command == "list":
         print_env()
+    elif args.command == "register":
+        register_env(args.path)
     elif args.command == "show":
         show_env(args.name)
     elif args.command == "find":

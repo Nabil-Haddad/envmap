@@ -159,24 +159,24 @@ def read_conda_packages(env_path: Path) -> list[dict]:
 
 
 
+def inspect_folder(current_dir: Path, dirnames: list[str], filenames: list[str]) -> tuple[bool, str | None, str | None, list[dict] | None]:
+    # tells whether one folder is an environment; returns (is_env, env_type, python_version, packages)
+    # shared by the scan, which walks the tree, and `register`, which looks at one folder
+    if "pyvenv.cfg" in filenames:
+        python_version, env_type = read_venv_version(current_dir)  # the file tells which tool made it
+        return True, env_type, python_version, read_venv_packages(current_dir)
+    if "conda-meta" in dirnames:
+        return True, "conda", read_conda_version(current_dir), read_conda_packages(current_dir)
+    return False, None, None, None  # not an environment
+
+
 def discover(path: Path) -> Iterator[tuple[str, bool, str | None, str | None, list[dict] | None]]:  # a generator: it yields (folder, is_env, env_type, python_version, packages) one at a time
     for dirpath, dirnames, filenames in os.walk(path):
         current_dir = Path(dirpath)
         # 1. Remove skipped folders in-place so os.walk never enters them
         dirnames[:] = [ d for d in dirnames if not is_skipped_name(d) and (current_dir / d) not in SKIP_FULL_PATHS and not is_junction(current_dir / d) ]
         # 2. Check if the current folder is a virtual environment
-        is_env = "pyvenv.cfg" in filenames or "conda-meta" in dirnames  # True for a venv or a conda env
-        python_version = None  # stays None for folders that are not environments
-        packages = None
-        if "pyvenv.cfg" in filenames:
-            python_version, env_type = read_venv_version(current_dir)  # the file tells which tool made it
-            packages = read_venv_packages(current_dir)
-        elif "conda-meta" in dirnames:
-            env_type = 'conda'
-            python_version = read_conda_version(current_dir)
-            packages = read_conda_packages(current_dir)
-        else:
-            env_type = None
+        is_env, env_type, python_version, packages = inspect_folder(current_dir, dirnames, filenames)
         if is_env:
             # A conda base keeps other environments in envs/, so keep walking only there
             dirnames[:] = [d for d in dirnames if d == "envs" and "conda-meta" in dirnames]
