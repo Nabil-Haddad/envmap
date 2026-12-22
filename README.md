@@ -12,7 +12,7 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
-> **Work in progress.** envmap is in early development. The design is settled and the code is being written. Scanning, listing, showing and searching work (see [Try it](#try-it)), and everything else below is still planned. Commands, names and behaviour will change. I'm building it in the open, so feel free to watch the repo.
+> **Work in progress.** envmap is in early development. The design is settled and the code is being written. Scanning, updating, listing, showing and searching work (see [Try it](#try-it)), and everything else below is still planned. Commands, names and behaviour will change. I'm building it in the open, so feel free to watch the repo.
 
 ---
 
@@ -33,8 +33,8 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 | Record the libraries, tools and versions installed in each one | First version working (name, version and whether conda or pip installed it) |
 | Store everything locally, so slow scans are never repeated | First version working (saved to `env.json` and reused) |
 | Register a new environment quickly from the command line | Planned |
-| Detect changes made to an environment, so I can accept (or reject) them | Planned |
-| Notice when an environment no longer exists and remove it from the store | Planned |
+| Detect changes made to an environment, so I can accept (or reject) them | First version working (`scan --update` shows what changed and asks before saving) |
+| Notice when an environment no longer exists and remove it from the store | First version working (`scan --update` reports it and drops it once accepted) |
 | List all environments with their details and contents | First version working (name, type, Python version, path and package count; `show` lists the packages) |
 | Search by library, by version, or by several at once | First version working (`find torch`, `find numpy==1.26 pandas`; no ranges yet) |
 | Print the path of an environment's folder | Planned |
@@ -43,13 +43,14 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 
 ## Try it
 
-Scanning, listing, showing and finding are the only parts that work for now. Install the one dependency, then run it from the project folder:
+Scanning, updating, listing, showing and finding are the only parts that work for now. Install the one dependency, then run it from the project folder:
 
 ```bash
 python -m pip install rich
 python src/cli.py scan              # scan your home folder
 python src/cli.py scan ~/Projects   # scan one folder
 python src/cli.py scan --refresh    # ignore the saved scan and scan again
+python src/cli.py scan --update     # rescan, show what changed since the saved scan, and ask before saving
 python src/cli.py list              # show the saved environments as a table
 python src/cli.py show ragas        # one environment with every library installed in it
 python src/cli.py find torch        # which environments contain torch, and which version
@@ -57,7 +58,7 @@ python src/cli.py find torch==2.6   # only torch at version 2.6.x
 python src/cli.py find numpy==1.26 pandas   # environments that contain both
 ```
 
-It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. `list` never scans: it prints a table of what the last scan saved (name, type, Python version, number of packages and path; the type is `venv`, `uv`, `virtualenv` or `conda`, and the version is read from the environment's own files). `show` prints one environment (by the name `list` shows, or its path) with a table of its libraries, their versions and whether conda or pip installed each one. `find` searches all the saved environments for libraries, optionally at a version: `find torch` shows every environment that has torch and the version it has, and `find numpy==1.26 pandas` only the ones that have both. A name matches part of a package name (case and `-`/`_` differences don't matter), and a version matches by whole parts (`2.6` finds `2.6.0+cu124` but not `2.60.1`). On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
+It prints the path of each environment it finds and saves the list to `env.json` in a per-user data folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). The next `scan` of the same folder (or a folder inside it) loads that saved list instead of walking the disk again; `--refresh` forces a new scan. `scan --update` rescans the folder of the saved scan (whatever path you give is ignored) and compares the result with `env.json`: environments that are new or gone, and in the others the packages added, removed or at a different version, or a different Python version. It prints the differences and asks `Save these changes? [y/N]`; only a yes saves, and with no changes it doesn't ask. `list` never scans: it prints a table of what the last scan saved (name, type, Python version, number of packages and path; the type is `venv`, `uv`, `virtualenv` or `conda`, and the version is read from the environment's own files). `show` prints one environment (by the name `list` shows, or its path) with a table of its libraries, their versions and whether conda or pip installed each one. `find` searches all the saved environments for libraries, optionally at a version: `find torch` shows every environment that has torch and the version it has, and `find numpy==1.26 pandas` only the ones that have both. A name matches part of a package name (case and `-`/`_` differences don't matter), and a version matches by whole parts (`2.6` finds `2.6.0+cu124` but not `2.60.1`). On my machine a scan of the home folder finds 11 environments in about 0.2 seconds once the filesystem is cached.
 
 ## Planned usage
 

@@ -8,6 +8,7 @@ Where envmap stands: a scanner that finds environments, a spinner while it works
 python src/cli.py scan                      # scan the home folder, or load the saved scan
 python src/cli.py scan ~/Projects           # one folder (uses the saved scan if it covers it)
 python src/cli.py scan --refresh            # ignore the saved scan and scan again
+python src/cli.py scan --update             # rescan, show what changed, and ask before saving
 python src/cli.py list                      # show the saved environments as a table
 python src/cli.py show ragas                # one environment with every library installed in it
 python src/cli.py find torch        # which environments contain torch, and which version
@@ -16,6 +17,12 @@ python src/cli.py find numpy==1.26 pandas   # environments that contain both
 ```
 
 It prints the path of every Python environment it finds. On my machine it finds all 11 real ones (4 conda, 7 venv) in about 0.2 seconds. That number is a warm run, with the directory entries already cached by Linux. A cold run will be slower, and I haven't timed one yet.
+
+`scan --update` is how I find out what changed since the last scan without losing the saved one. `update_scan()` in `cli.py` loads the saved scan and rescans its folder, `snapshot.root`, and not a path from the command line. If it scanned a smaller folder, every environment outside it would look deleted. `diff_scans()` in `inspector.py` then compares the two lists and returns what differs: new environments, deleted ones, and for the others the packages added, removed or moved to another version, plus a changed Python version or type. `render.py` prints the result (green for additions, red for removals, yellow for changes). `main()` asks `Save these changes? [y/N]`. Only `y` or `yes` writes the new scan to `env.json`, and anything else leaves the file untouched. If nothing changed it says so and doesn't ask, and without a terminal (a pipe or a script) it never saves. Accepting also removes the deleted environments from the file.
+
+The comparison uses dictionaries and not lists. Environments are keyed by path, because names can collide, and the packages of each environment by name. Finding what is missing on one side is then key arithmetic (`old.keys() - new.keys()`) and each lookup costs the same however many entries there are. Searching a list for every item would grow with the product of environments and packages.
+
+One thing it showed me: my first saved file was older than the rule for packages with two records, so the update listed `pdfminer-six 0.0.0` as removed and `pdfminer.six 20251230` as added. That isn't a bug in the comparison. The old file had the wrong record, and accepting the update fixed it.
 
 `list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
 
@@ -94,11 +101,11 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 | File | Job |
 |---|---|
 | `discover.py` | Walks the tree and yields each folder with its type, Python version and installed packages. Doesn't print. |
-| `render.py` | The spinner with the live folder count, the results of a scan, the table for `list` and the panel and package table for `show`. Only file that imports `rich`. |
-| `models.py` | `EnvInfo` (with its packages) and `Snapshot` dataclasses, and naming the environments. |
+| `render.py` | The spinner with the live folder count, the results of a scan, the changes of `scan --update`, the table for `list`, the matches of `find` and the panel and package table for `show`. Only file that imports `rich`. |
+| `models.py` | `EnvInfo` (with its packages), `Snapshot`, `EnvChange` and `ScanChanges` dataclasses, and naming the environments. |
 | `store.py` | Saves and loads `env.json`. |
-| `inspector.py` | Inspects the saved data in `env.json`: `print_env()` is the logic of `list`, and `show_env()` prints one environment found by name or path, and `find_packages()` searches all of them for libraries and versions. |
-| `cli.py` | Reads the arguments and runs the `scan`, `list` and `show` commands. For `scan` it checks the folder and decides between the saved scan and a new one. `list` and `show` are handed to `inspector.py`. |
+| `inspector.py` | Inspects the saved data in `env.json`: `print_env()` is the logic of `list`, and `show_env()` prints one environment found by name or path, and `find_packages()` searches all of them for libraries and versions, and `diff_scans()` compares a saved scan with a new one. |
+| `cli.py` | Reads the arguments and runs the `scan`, `list`, `show` and `find` commands. For `scan` it checks the folder and decides between the saved scan and a new one, and `scan --update` runs `update_scan()` and asks before saving. `list`, `show` and `find` are handed to `inspector.py`. |
 
 `argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner and the table.
 

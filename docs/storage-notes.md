@@ -1,6 +1,6 @@
 # Storage: what's done, what's open
 
-Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/models.py`, `src/store.py`, `src/cli.py` and `src/inspector.py` (the `list` command reads the saved file through it).
+Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/models.py`, `src/store.py`, `src/cli.py` and `src/inspector.py` (the `list`, `show`, `find` and `scan --update` commands read the saved file through it).
 
 ## How it works now
 
@@ -73,7 +73,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 ### 2. Deleted environments stay in the file
 
-`scan` hides them when it loads the saved scan, but `list` shows the file as it is, so a deleted environment still appears in the table. They stay in `env.json` until the next scan. The file isn't growing, because a scan replaces it, but it does hold stale entries. I could rewrite the file after filtering, or leave it, since the filter runs on every load.
+`scan` hides them when it loads the saved scan, but `list` shows the file as it is, so a deleted environment still appears in the table. They stay in `env.json` until the next scan, or until I accept a `scan --update`, which reports them as deleted and writes the new list without them. The file isn't growing, because a scan replaces it, but it does hold stale entries. I could rewrite the file after filtering, or leave it, since the filter runs on every load.
 
 ### 3. Limits of the type and version detection
 
@@ -86,7 +86,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 - Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
 - A package installed by conda under a different name from its Python name appears twice: `pyqt` from conda's record and `pyqt5` from the `.dist-info` (both with the source `conda`). `conda list` hides the second one.
 - A venv made by `uv` shows its packages with the source `pip`, because telling them apart would mean reading the `INSTALLER` file of every package.
-- The saved list is as old as the last scan. Installing or removing a package changes nothing in `env.json` until the next `scan --refresh`.
+- The saved list is as old as the last scan. Installing or removing a package changes nothing in `env.json` until the next `scan --refresh`, or until I accept a `scan --update`, which shows exactly what differs first. An update rescans the folder of the saved scan, so it keeps `root` as it was and never narrows it the way `--refresh` on a subfolder does.
 
 ## Design questions I haven't answered
 
