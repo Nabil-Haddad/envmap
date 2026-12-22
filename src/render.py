@@ -42,12 +42,10 @@ def print_table(envs: list[EnvInfo], caption: str) -> None:
     console.print(table)
 
 
-def print_env_details(env: EnvInfo, packages: list[dict] | None = None, package_filter: str | None = None) -> None:
-    # a panel with the facts about the environment, then the table of the packages installed in it.
-    # `packages` is the part of env.packages to show (all of them when omitted); package_filter is the text that selected them
-    if packages is None:
-        packages = env.packages
-    count = f"{len(packages)} of {len(env.packages)} match '{package_filter}'" if package_filter else str(len(env.packages))
+def print_env_details(env: EnvInfo) -> None:
+    # a panel with the facts about the environment, then the table of the packages installed in it
+    packages = env.packages
+    count = str(len(packages))
     info = Table.grid(padding=(0, 2))  # a table without borders: label, value
     info.add_row(Text("Type", style="bold"), Text(env.type))
     info.add_row(Text("Python", style="bold"), Text(env.python_version))
@@ -65,6 +63,21 @@ def print_env_details(env: EnvInfo, packages: list[dict] | None = None, package_
     table.add_column("Source")
     for package in packages:
         table.add_row(Text(package["name"]), Text(package["version"]), Text(package["source"]))
+    console.print(table)
+
+
+def print_matches(found: list[tuple[EnvInfo, list[dict]]], caption: str) -> None:
+    # one row per matching package, grouped by environment
+    table = Table(caption=caption)
+    for column in ("Environment", "Type", "Library", "Version", "Source"):
+        table.add_column(column)
+    for index, (env, packages) in enumerate(found):
+        if index:
+            table.add_section()
+        for position, package in enumerate(packages):
+            first = position == 0  # the environment is written on its first row only
+            table.add_row(Text(env.name if first else ""), Text(env.type if first else ""),
+                          Text(package["name"]), Text(package["version"]), Text(package["source"]))
     console.print(table)
 
 

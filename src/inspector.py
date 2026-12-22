@@ -1,6 +1,6 @@
 from pathlib import Path
 from discover import normalize_name  # the same name rule the scan uses
-from render import print_table, print_env_details, console
+from render import print_table, print_env_details, print_matches, console
 from store import load_envs
 
 
@@ -50,35 +50,42 @@ def package_matches(p: dict, package: str | None, version: str | None) -> bool:
     return True
 
 
-def show_env(name: str | None = None, show_all: bool = False, package: str | None = None, version: str | None = None) -> None:
+def show_env(name: str) -> None:
+    # one environment: its details and every installed package
     snapshot = load_envs()
     if snapshot is None:
         console.print("No saved scan yet. Run `scan` first.", markup=False)
         return
-    if show_all:
-        envs = snapshot.envs
-    else:
-        env = find_env(snapshot, name)
-        if env is None:
-            return
-        envs = [env]
-    filtered = bool(package or version)
-    # one description of the filter, reused by the panel and the closing line: "torch", "version 2.6" or "torch, version 2.6"
-    parts = ([package] if package else []) + ([f"version {version}"] if version else [])
-    label = ", ".join(parts)
-    shown = 0  # how many environments were printed
-    for env in envs:
-        packages = env.packages
-        if filtered:
-            # a part of the name is enough (torch finds torchvision); case and - _ . differences do not matter
-            packages = [p for p in env.packages if package_matches(p, package, version)]
-            if not packages:  # this environment has no match, so it is left out
-                continue
-        print_env_details(env, packages, label if filtered else None)
-        shown += 1
-    if filtered:  # a closing line, which also explains an empty result
-        if not shown:
-            where = "any environment" if show_all else f"'{env.name}'"
-            console.print(f"No package matching '{label}' in {where}.", markup=False, highlight=False)
-        elif show_all:
-            console.print(f"{shown} of {len(envs)} environments contain a package matching '{label}'.", markup=False, highlight=False)
+    env = find_env(snapshot, name)
+    if env is not None:
+        print_env_details(env)
+
+
+def parse_spec(spec: str) -> tuple[str, str | None]:
+    # "numpy==1.26" -> ("numpy", "1.26"); "torch" -> ("torch", None)
+    package, _, version = spec.partition("==")
+    return package.strip(), (version.strip() or None)
+
+
+def find_packages(specs: list[str]) -> None:
+    # which environments contain every package in `specs`, and with which version
+    snapshot = load_envs()
+    if snapshot is None:
+        console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return
+    parsed = [parse_spec(spec) for spec in specs]
+    label = ", ".join(specs)
+    found = []  # (environment, the packages that matched) for each environment that has all the specs
+    for env in snapshot.envs:
+        matched = []
+        for package, version in parsed:
+            hits = [p for p in env.packages if package_matches(p, package, version)]
+            if not hits:  # one spec is missing here, so the environment is left out
+                break
+            matched.extend(p for p in hits if p not in matched)
+        else:
+            found.append((env, matched))
+    if not found:
+        console.print(f"No environment contains {label}.", markup=False, highlight=False)
+        return
+    print_matches(found, f"{len(found)} of {len(snapshot.envs)} environments contain {label}")

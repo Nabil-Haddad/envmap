@@ -5,7 +5,7 @@ from config import home_dir
 from render import show_scan_progress, print_results
 from store import save_envs , load_envs
 from models import build_env_list
-from inspector import print_env, show_env
+from inspector import print_env, show_env, find_packages
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
@@ -45,21 +45,19 @@ def main():
     # Define the `list` subcommand: it takes no arguments
     subparsers.add_parser("list", help="List the environments from the saved scan")
     # Define the `show` subcommand: one environment with everything installed in it
-    show_parser = subparsers.add_parser("show", help="Show an environment and its installed libraries")
-    show_parser.add_argument("name", nargs="?", help="Name of the environment as shown by `list` (or its path)")
-    show_parser.add_argument("--all", action="store_true", help="Show every environment instead of one")
-    show_parser.add_argument("--package", metavar="TEXT", help="Only show packages whose name contains TEXT; with --all, only the environments that have one")
-    show_parser.add_argument("--pkg-version", metavar="TEXT", help="Only show packages at this version (2.6 matches 2.6.0 but not 2.60); can be combined with --package")
+    show_parser = subparsers.add_parser("show", help="Show one environment and its installed libraries")
+    show_parser.add_argument("name", help="Name of the environment as shown by `list` (or its path)")
+    # Define the `find` subcommand: which environments contain these libraries
+    find_parser = subparsers.add_parser("find", help="Find the environments that contain libraries, optionally at a version")
+    find_parser.add_argument("specs", nargs="+", metavar="LIBRARY[==VERSION]", help="e.g. torch, or numpy==1.26; with several, an environment must contain all of them")
     args = parser.parse_args()
 
     if args.command == "list":
         print_env()
     elif args.command == "show":
-        if args.all and args.name:  # the two ways of choosing environments exclude each other
-            show_parser.error("give an environment name or use --all, not both")
-        if not args.all and not args.name:
-            show_parser.error("give an environment name or use --all")
-        show_env(args.name, args.all, args.package, args.pkg_version)
+        show_env(args.name)
+    elif args.command == "find":
+        find_packages(args.specs)
     elif args.command == "scan":
         target_path = args.path.expanduser().resolve()
         if not target_path.exists():
