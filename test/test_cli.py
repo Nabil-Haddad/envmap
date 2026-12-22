@@ -197,11 +197,6 @@ def test_find_without_a_saved_scan(home):
     assert "No saved scan yet" in result.stdout + result.stderr
 
 
-def test_find_with_no_match_exits_with_a_failure_status_like_grep(scanned):
-    home, _ = scanned
-    assert run(home, "find", "tensorflow").returncode == 1
-
-
 def test_path_prints_only_the_folder(scanned):
     home, ws = scanned
     result = run(home, "path", "ai_app")

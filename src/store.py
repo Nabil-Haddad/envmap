@@ -49,6 +49,6 @@ def load_envs(filepath : Path = STORE_FILE) -> Snapshot | None:
         # Unpack each dict (**item) straight back into an EnvInfo object
         envs = [EnvInfo(**data) for data in raw_data["envs"]]
         return Snapshot(root=raw_data["root"], scanned_at=raw_data["scanned_at"], envs=envs)
-    except (json.JSONDecodeError, AttributeError, KeyError, TypeError):
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):  # ValueError covers broken JSON and bytes that are not UTF-8
         # broken, old or unexpected content: behave as if there were no saved scan, so a new scan rebuilds it
         return None

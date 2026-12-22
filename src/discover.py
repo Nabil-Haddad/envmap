@@ -28,6 +28,9 @@ def read_venv_version(env_path: Path) -> tuple[str, str]:
             values[key.strip()] = value.strip()
     # venv writes 'version', uv and virtualenv write 'version_info'
     version = values.get("version") or values.get("version_info") or "Unknown"
+    release = re.match(r"\d+(?:\.\d+){0,2}", version)  # virtualenv writes 3.11.4.final.0: keep 3.11.4
+    if release:
+        version = release.group()
     # uv and virtualenv add a line with their own name and version; plain venv adds neither
     if "uv" in values:
         tool = "uv"
@@ -41,17 +44,19 @@ def read_venv_version(env_path: Path) -> tuple[str, str]:
 def read_conda_version(env_path: Path) -> str:
     # Read the Python version from the python package file in conda-meta, e.g. python-3.10.20-h741d88c_0.json.
     try:
-        for file in (env_path / "conda-meta").iterdir():
-            # "python-" followed by a digit, so python-dateutil and python-flatbuffers do not match
-            if re.match(r"python-\d", file.name) and file.suffix == ".json":
-                return json.loads(file.read_text(encoding="utf-8")).get("version", "Unknown")
-    except (OSError, json.JSONDecodeError):  # unreadable folder or broken file
+        files = sorted((env_path / "conda-meta").iterdir())
+    except OSError:  # no conda-meta folder, or it cannot be read
         return "Unknown"
+    for file in files:
+        # "python-" followed by a digit, so python-dateutil and python-flatbuffers do not match
+        if re.match(r"python-\d", file.name) and file.suffix == ".json":
+            try:
+                data = json.loads(file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):  # a broken file must not hide a good one
+                continue
+            if isinstance(data, dict) and isinstance(data.get("version"), str):
+                return data["version"]
     return "Unknown"  # this conda environment has no python package
-
-
-
-
 
 
 def normalize_name(name: str) -> str:
@@ -59,9 +64,22 @@ def normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def version_key(version: str) -> tuple[int, ...]:
-    # the numbers inside a version, so versions can be compared: "2.19.1" -> (2, 19, 1) and (2, 20, 0) is higher
-    return tuple(int(n) for n in re.findall(r"\d+", version))
+def version_key(version: str) -> tuple:
+    # something that can be compared: "2.20.0" is higher than "2.19.1", and "2.0.0rc1" is lower than "2.0.0"
+    # the label after '+' (+cu124) is not part of the ranking
+    main = version.split("+", 1)[0]
+    match = re.match(r"[^\d]*(\d+(?:\.\d+)*)", main)
+    release = [int(n) for n in match.group(1).split(".")] if match else []
+    while release and release[-1] == 0:  # 1.0 and 1.0.0 are the same version
+        release.pop()
+    rest = main[match.end():] if match else ""
+    pre = re.search(r"(?:alpha|beta|preview|pre|rc|dev|a|b|c)[.\-_]?(\d*)", rest, re.I)
+    post = re.search(r"post[.\-_]?(\d*)", rest, re.I)
+    if pre:
+        return tuple(release), 0, int(pre.group(1) or 0)  # a pre-release comes before the release
+    if post:
+        return tuple(release), 1, 1 + int(post.group(1) or 0)
+    return tuple(release), 1, 0
 
 
 def find_site_packages(env_path: Path) -> Path | None:

@@ -26,20 +26,20 @@ def update_scan():
     return diff_scans(snapshot.envs, new_envs), new_envs, root
 
 
-def register_env(path: Path) -> None:
+def register_env(path: Path) -> bool:
     # adds one environment to the saved scan, or refreshes it if it is already there; no scan of the disk
     snapshot = load_envs()
     if snapshot is None:
         console.print("No saved scan yet. Run `scan` first.", markup=False)
-        return
+        return False
     path = path.expanduser().resolve()  # one spelling per folder, so it cannot be saved twice
     root = Path(snapshot.root)
     if not path.is_dir():
         console.print(f"'{path}' is not a folder.", markup=False, highlight=False)
-        return
+        return False
     if not path.is_relative_to(root):  # the saved scan has one root, and update rescans only that folder
         console.print(f"'{path}' is outside the scanned folder '{root}'.", markup=False, highlight=False)
-        return
+        return False
     with os.scandir(path) as entries:
         items = list(entries)
     dirnames = [e.name for e in items if e.is_dir()]
@@ -47,7 +47,7 @@ def register_env(path: Path) -> None:
     is_env, env_type, python_version, packages = inspect_folder(path, dirnames, filenames)
     if not is_env:
         console.print(f"'{path}' is not an environment: no pyvenv.cfg and no conda-meta folder.", markup=False, highlight=False)
-        return
+        return False
     # the saved environments, as the tuples build_env_list takes, without the entry for this path
     found = [(env.path, env.type, env.python_version, env.packages) for env in snapshot.envs if Path(env.path) != path]
     updated = len(found) != len(snapshot.envs)
@@ -57,6 +57,7 @@ def register_env(path: Path) -> None:
     name = next(env.name for env in envs if Path(env.path) == path)
     verb = "Updated" if updated else "Added"
     console.print(f"{verb} {name}: {env_type}, Python {python_version}, {len(packages)} packages.", markup=False, highlight=False)
+    return True
 
 
 def default_scan(target_path: Path, refresh: bool) -> None:
@@ -113,14 +114,17 @@ def main():
     if args.command == "list":
         print_env()
     elif args.command == "register":
-        register_env(args.path)
+        if not register_env(args.path):
+            sys.exit(1)
     elif args.command == "path":
         if not path_env(args.name):
             sys.exit(1)  # so `cd "$(...)"` and && chains stop on a failed lookup
     elif args.command == "show":
-        show_env(args.name)
+        if not show_env(args.name):
+            sys.exit(1)
     elif args.command == "find":
-        find_packages(args.specs)
+        if not find_packages(args.specs):
+            sys.exit(1)
     elif args.command == "scan" and args.update:
         if args.refresh:
             parser.error("--update and --refresh cannot be used together")
@@ -141,9 +145,10 @@ def main():
             console.print("Nothing was saved.", markup=False)
     elif args.command == "scan":
         target_path = args.path.expanduser().resolve()
-        if not target_path.exists():
-              print(f"Error: Directory '{target_path}' does not exist.")
-              return
+        if not target_path.is_dir():
+            reason = "is not a folder" if target_path.exists() else "does not exist"
+            print(f"Error: '{target_path}' {reason}.", file=sys.stderr)
+            sys.exit(1)
         default_scan(target_path, args.refresh)  # pass the flag along
 
 

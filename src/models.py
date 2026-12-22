@@ -44,29 +44,26 @@ class ScanChanges:  # the difference between the saved scan and a new one
 def build_env_list(found_envs: list[tuple[str, str, str, list[dict]]]) -> list[EnvInfo]:
     paths = [(Path(p), type_env, version, packages) for p , type_env, version, packages in found_envs]  # each item is (path, type, version, packages)
 
-    # Step 1: Assign smart initial names
-    raw_names = []
-    for p , *_ in paths:  # only the path is needed to choose a name
-        if p.name in GENERIC_NAMES:
-            # e.g., "Deployable_web_app/.venv"
-            raw_names.append(f"{p.parent.name}/{p.name}")
-        else:
-            # Named conda/virtualenv envs like "data-science" keep their own name
-            raw_names.append(p.name)
+    # Step 1: the folders of each path, without the drive or the root, and how many of them the first name uses
+    parts = [p.parts[1:] if p.anchor else p.parts for p, *_ in paths]
+    # "Deployable_web_app/.venv" for generic names, the folder's own name for named conda/virtualenv envs like "data-science"
+    depth = [min(2 if p.name in GENERIC_NAMES else 1, len(names)) for (p, *_), names in zip(paths, parts)]
 
-    # Step 2: Check if any names STILL collide (e.g. two "api/.venv" folders)
-    counts = Counter(raw_names)
-    
-    env_list = []
-    for (p, type_env, version, packages), name in zip(paths, raw_names):  # unpack the item while looping
-        if counts[name] > 1:
-            # Add one more parent level to disambiguate: "Learning_projects/api/.venv"
-            unique_name = f"{p.parent.parent.name}/{name}"
-        else:
-            unique_name = name
-            
-        env_list.append(EnvInfo(name=unique_name, path=str(p), python_version=version, type=type_env, packages=packages))
-        
-    return env_list
+    def names_at(depths: list[int]) -> list[str]:
+        return ["/".join(names[len(names) - d:]) for names, d in zip(parts, depths)]
 
+    # Step 2: while names still collide, give each colliding environment one more parent folder
+    names = names_at(depth)
+    while True:
+        counts = Counter(names)
+        grown = False
+        for i, name in enumerate(names):
+            if counts[name] > 1 and depth[i] < len(parts[i]):
+                depth[i] += 1
+                grown = True
+        if not grown:
+            break
+        names = names_at(depth)
 
+    return [EnvInfo(name=name, path=str(p), python_version=version, type=type_env, packages=packages)
+            for (p, type_env, version, packages), name in zip(paths, names)]

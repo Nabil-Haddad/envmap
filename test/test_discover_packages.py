@@ -49,8 +49,8 @@ def test_equal_versions_have_equal_keys():
     assert version_key("1.2.3") == version_key("1.2.3")
 
 
-def test_version_key_of_text_without_numbers():
-    assert version_key("unknown") == ()
+def test_version_key_of_text_without_numbers_ranks_below_any_version():
+    assert version_key("unknown") < version_key("0.0.1")
 
 
 def test_version_key_ignores_the_local_label_when_ranking_releases():

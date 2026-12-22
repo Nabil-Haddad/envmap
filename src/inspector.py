@@ -51,15 +51,17 @@ def package_matches(p: dict, package: str | None, version: str | None) -> bool:
     return True
 
 
-def show_env(name: str) -> None:
-    # one environment: its details and every installed package
+def show_env(name: str) -> bool:
+    # one environment: its details and every installed package; False when it could not be shown
     snapshot = load_envs()
     if snapshot is None:
-        console.print("No saved scan yet. Run `scan` first.", markup=False)
-        return
+        err_console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return False
     env = find_env(snapshot, name)
-    if env is not None:
-        print_env_details(env)
+    if env is None:
+        return False
+    print_env_details(env)
+    return True
 
 
 def path_env(name: str) -> bool:
@@ -76,18 +78,28 @@ def path_env(name: str) -> bool:
 
 
 def parse_spec(spec: str) -> tuple[str, str | None]:
-    # "numpy==1.26" -> ("numpy", "1.26"); "torch" -> ("torch", None)
+    # "numpy==1.26" -> ("numpy", "1.26"); "torch" -> ("torch", None); anything else is refused
     package, _, version = spec.partition("==")
-    return package.strip(), (version.strip() or None)
+    package, version = package.strip(), version.strip()
+    if any(char in package + version for char in "<>=!~"):
+        raise ValueError(f"'{spec}' is not supported: use LIBRARY or LIBRARY==VERSION (ranges such as numpy>=1.26 are not available).")
+    if not package:
+        raise ValueError(f"'{spec}' has no library name: use LIBRARY or LIBRARY==VERSION.")
+    return package, (version or None)
 
 
-def find_packages(specs: list[str]) -> None:
+def find_packages(specs: list[str]) -> bool:
     # which environments contain every package in `specs`, and with which version
+    # False when the search could not run (a spec that is refused, or no saved scan); finding nothing is still True
+    try:
+        parsed = [parse_spec(spec) for spec in specs]
+    except ValueError as error:
+        err_console.print(str(error), markup=False, highlight=False)
+        return False
     snapshot = load_envs()
     if snapshot is None:
-        console.print("No saved scan yet. Run `scan` first.", markup=False)
-        return
-    parsed = [parse_spec(spec) for spec in specs]
+        err_console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return False
     label = ", ".join(specs)
     found = []  # (environment, the packages that matched) for each environment that has all the specs
     for env in snapshot.envs:
@@ -101,8 +113,9 @@ def find_packages(specs: list[str]) -> None:
             found.append((env, matched))
     if not found:
         console.print(f"No environment contains {label}.", markup=False, highlight=False)
-        return
+        return True
     print_matches(found, f"{len(found)} of {len(snapshot.envs)} environments contain {label}")
+    return True
 
 
 def diff_scans(old_envs: list[EnvInfo], new_envs: list[EnvInfo]) -> ScanChanges:

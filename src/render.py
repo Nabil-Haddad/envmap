@@ -57,7 +57,7 @@ def print_env_details(env: EnvInfo) -> None:
         console.print("No installed packages were found.")
         return
     sources = Counter(package["source"] for package in packages)  # how many came from conda and how many from pip
-    caption = f"{len(packages)} packages (" + ", ".join(f"{count} {source}" for source, count in sorted(sources.items())) + ")"
+    caption = f"{len(packages)} {'package' if len(packages) == 1 else 'packages'} (" + ", ".join(f"{count} {source}" for source, count in sorted(sources.items())) + ")"
     table = Table(caption=caption)
     table.add_column("Library")
     table.add_column("Version")
