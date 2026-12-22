@@ -3,4 +3,5 @@ sample_tree/
 */__pycache__/
 *.py[cod]
 walk_demo.py
+try.py.pytest_cache/
 try.py
