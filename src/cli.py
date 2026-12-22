@@ -49,6 +49,7 @@ def main():
     show_parser.add_argument("name", nargs="?", help="Name of the environment as shown by `list` (or its path)")
     show_parser.add_argument("--all", action="store_true", help="Show every environment instead of one")
     show_parser.add_argument("--package", metavar="TEXT", help="Only show packages whose name contains TEXT; with --all, only the environments that have one")
+    show_parser.add_argument("--pkg-version", metavar="TEXT", help="Only show packages at this version (2.6 matches 2.6.0 but not 2.60); can be combined with --package")
     args = parser.parse_args()
 
     if args.command == "list":
@@ -58,7 +59,7 @@ def main():
             show_parser.error("give an environment name or use --all, not both")
         if not args.all and not args.name:
             show_parser.error("give an environment name or use --all")
-        show_env(args.name, args.all, args.package)
+        show_env(args.name, args.all, args.package, args.pkg_version)
     elif args.command == "scan":
         target_path = args.path.expanduser().resolve()
         if not target_path.exists():

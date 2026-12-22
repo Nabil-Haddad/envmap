@@ -34,7 +34,23 @@ def find_env(snapshot, name: str):
     return matches[0]
 
 
-def show_env(name: str | None = None, show_all: bool = False, package: str | None = None) -> None:
+def version_matches(version: str, wanted: str) -> bool:
+    # whole parts only: 2.6 matches 2.6, 2.6.0 and 2.6.0+cu124, but not 2.60.1
+    wanted = wanted.strip().lower()
+    version = version.lower()
+    return version == wanted or (version.startswith(wanted) and version[len(wanted)] in ".+-")
+
+
+def package_matches(p: dict, package: str | None, version: str | None) -> bool:
+    # both conditions must hold for the same package
+    if package and normalize_name(package) not in normalize_name(p["name"]):
+        return False
+    if version and not version_matches(p["version"], version):
+        return False
+    return True
+
+
+def show_env(name: str | None = None, show_all: bool = False, package: str | None = None, version: str | None = None) -> None:
     snapshot = load_envs()
     if snapshot is None:
         console.print("No saved scan yet. Run `scan` first.", markup=False)
@@ -46,20 +62,23 @@ def show_env(name: str | None = None, show_all: bool = False, package: str | Non
         if env is None:
             return
         envs = [env]
+    filtered = bool(package or version)
+    # one description of the filter, reused by the panel and the closing line: "torch", "version 2.6" or "torch, version 2.6"
+    parts = ([package] if package else []) + ([f"version {version}"] if version else [])
+    label = ", ".join(parts)
     shown = 0  # how many environments were printed
     for env in envs:
         packages = env.packages
-        if package:
+        if filtered:
             # a part of the name is enough (torch finds torchvision); case and - _ . differences do not matter
-            wanted = normalize_name(package)
-            packages = [p for p in env.packages if wanted in normalize_name(p["name"])]
+            packages = [p for p in env.packages if package_matches(p, package, version)]
             if not packages:  # this environment has no match, so it is left out
                 continue
-        print_env_details(env, packages, package)
+        print_env_details(env, packages, label if filtered else None)
         shown += 1
-    if package:  # a closing line, which also explains an empty result
+    if filtered:  # a closing line, which also explains an empty result
         if not shown:
             where = "any environment" if show_all else f"'{env.name}'"
-            console.print(f"No package matching '{package}' in {where}.", markup=False, highlight=False)
+            console.print(f"No package matching '{label}' in {where}.", markup=False, highlight=False)
         elif show_all:
-            console.print(f"{shown} of {len(envs)} environments contain a package matching '{package}'.", markup=False, highlight=False)
+            console.print(f"{shown} of {len(envs)} environments contain a package matching '{label}'.", markup=False, highlight=False)

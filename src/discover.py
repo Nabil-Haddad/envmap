@@ -50,6 +50,10 @@ def read_conda_version(env_path: Path) -> str:
     return "Unknown"  # this conda environment has no python package
 
 
+
+
+
+
 def normalize_name(name: str) -> str:
     # lower case, and every run of '-', '_' and '.' becomes a single '-' (the PyPI rule): Scikit_Learn -> scikit-learn
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -148,6 +152,11 @@ def read_conda_packages(env_path: Path) -> list[dict]:
         version, folder = max(items, key=lambda item: version_key(item[0]))
         found[name] = {"name": name, "version": version, "source": installer_of(site_packages / folder)}
     return sorted(found.values(), key=lambda package: package["name"])
+
+
+
+
+
 
 
 def discover(path: Path) -> Iterator[tuple[str, bool, str | None, str | None, list[dict] | None]]:  # a generator: it yields (folder, is_env, env_type, python_version, packages) one at a time
