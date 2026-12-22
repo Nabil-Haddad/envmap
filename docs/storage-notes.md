@@ -100,7 +100,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 - `models.py` imports `asdict` without using it.
 - `store.py` mixes `"utf_8"` and `"utf-8"`. Both work, but pick one.
-- `Snapshot | None` in `store.py` needs Python 3.10, while the README says 3.9+. Either raise the README to 3.10 or use `Optional`.
+- Type hints like `Snapshot | None` need Python 3.10, so the README says 3.10+. Using `Optional` would bring 3.9 back if I ever want it.
 
 ## Suggested order
 
