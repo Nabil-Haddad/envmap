@@ -4,7 +4,7 @@ Notes on saving the environments that a scan finds, and on reusing that saved sc
 
 ## How it works now
 
-- `models.py` has the `EnvInfo` dataclass (name, path, Python version, type, packages), a `Snapshot` dataclass (scanned folder, scan time, environments) and `build_env_list`, which turns found paths into `EnvInfo` objects. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and if two names still collide, one more parent level is added. This used to live in a separate `middleware.py`.
+- `models.py` has the `EnvInfo` dataclass (name, path, Python version, type, packages), a `Snapshot` dataclass (scanned folder, scan time, environments) and `build_env_list`, which turns found paths into `EnvInfo` objects. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and while two names still collide, the colliding environments get one more parent folder each, until they differ. A name never starts with a slash. This used to live in a separate `middleware.py`.
 - `store.py` writes and reads `env.json`, which lives in one fixed folder per user (see below). The file is an object, not a bare list:
 
   ```json
@@ -57,7 +57,7 @@ Setting `ENVMAP_HOME` replaces all of this with a folder of my choice, which is 
 - **The environment type is saved, and it names the tool.** `conda` for a `conda-meta` folder. For a `pyvenv.cfg`, the file shows which tool made it: a `uv = …` line means `uv`, a `virtualenv = …` line means `virtualenv`, and neither means plain `venv`. It travels through the scan into `EnvInfo` and `env.json`, and `list` shows it in a Type column. The layout of the file didn't change, so older saved scans still load, but they show the old label `pip` and `Unknown` until the next `--refresh`.
 - **The location no longer depends on the folder I run the command from.**
 - **The write is crash-safe.** Temporary file plus atomic replace.
-- **Reading the file is safer.** A broken file or an unknown format no longer crashes. I tested a missing file, a corrupt one and the old list-style one.
+- **Reading the file is safer.** A broken file or an unknown format no longer crashes. I tested a missing file, a corrupt one, bytes that aren't UTF-8, a folder in place of the file and the old list-style one.
 - **The saved scan knows what it covered.** A first scan of a subfolder can no longer be reported later as if it were the whole machine.
 - **The scan time is saved** (once per file, not per environment).
 - **Deleted environments are hidden** when loading from the saved scan.
@@ -78,7 +78,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 ### 3. Limits of the type and version detection
 
-- `virtualenv` detection follows how that tool documents its file. None of my environments was made by it, so I only tested it with a made-up file. Its version also comes out as `3.11.4.final.0`, with five parts.
+- `virtualenv` detection follows how that tool documents its file. None of my environments was made by it, so I only tested it with a made-up file. Its `version_info` line says `3.11.4.final.0`, and only the release numbers (`3.11.4`) are kept.
 - Poetry and pipenv create their environments with `virtualenv`, so they show up as `virtualenv`. Only the folder (for example `~/.cache/pypoetry/virtualenvs`) could tell them apart.
 - A conda environment with no Python package shows `Unknown`.
 
@@ -92,7 +92,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 ## Design questions I haven't answered
 
 - **Should the field be called `type`?** It shadows Python's built-in `type` inside the class. `env_type` avoids the confusion, at the cost of another format change.
-- **Is the name an identifier?** `envmap show <env>` needs a unique name. The current naming scheme can still produce collisions, and `p.parent.parent` fails for paths close to the root. I'm leaning towards the path being the real key, with the name only used for display and as a convenient way to type it.
+- **Is the name an identifier?** `envmap show <env>` needs a unique name. Names are unique inside one scan now, because colliding ones grow by a parent folder until they differ. But a name can change when another environment with the same tail is added, so it isn't stable. I'm leaning towards the path being the real key, with the name only used for display and as a convenient way to type it.
 - **What should be ignored?** A scan of the home folder also finds environments in backup copies of the project and in `sample_tree/`. Is the skip list the right place to handle that, or should the scan take an exclude option?
 - **Does the saved scan need an age limit?** Right now it's reused forever. Maybe the message is enough, since it already shows the date.
 
