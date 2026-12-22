@@ -10,16 +10,18 @@ python src/cli.py scan ~/Projects           # one folder (uses the saved scan if
 python src/cli.py scan --refresh            # ignore the saved scan and scan again
 python src/cli.py list                      # show the saved environments as a table
 python src/cli.py show ragas                # one environment with every library installed in it
-python src/cli.py show --all                # every environment with its libraries
-python src/cli.py show --all --package torch   # only the environments that have torch, with its version
-python src/cli.py show --all --package torch --pkg-version 2.6   # only torch at version 2.6.x
+python src/cli.py find torch        # which environments contain torch, and which version
+python src/cli.py find torch==2.6   # only torch at version 2.6.x
+python src/cli.py find numpy==1.26 pandas   # environments that contain both
 ```
 
 It prints the path of every Python environment it finds. On my machine it finds all 11 real ones (4 conda, 7 venv) in about 0.2 seconds. That number is a warm run, with the directory entries already cached by Linux. A cold run will be slower, and I haven't timed one yet.
 
 `list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
 
-`show <name>` also never scans. It takes the name that `list` shows (case doesn't matter) or the full path, and prints a panel with the type, Python version, path and package count, followed by a table of every library with its version and whether conda or pip installed it. If the name is unknown it suggests similar ones, and if two environments share a name it asks for the path. `--all` prints every environment instead of one. `--package TEXT` keeps the packages whose name contains TEXT, ignoring case and the difference between `-`, `_` and `.`, so `torch` also finds `torchvision`. With `--all` it leaves out the environments that have no match and ends with a line like "6 of 15 environments contain a package matching 'torch'". `--pkg-version TEXT` filters by version. A version matches when it equals the text or starts with it followed by `.`, `+` or `-`, so `2.6` finds `2.6.0+cu124` but not `2.60.1`, and `2` finds every `2.x`. It can be used alone (any package at that version) or with `--package`, and then both conditions are tested on the same package: an environment where `torch` is 2.5 and some other package is 2.6 doesn't match. The panel and the closing line name the whole filter, for example "torch, version 2.6". Without a filter, `show --all` is about 1,900 lines on my machine, so I pipe it into `less`.
+`show <name>` also never scans. It takes the name that `list` shows (case doesn't matter) or the full path, and prints a panel with the type, Python version, path and package count, followed by a table of every library with its version and whether conda or pip installed it. If the name is unknown it suggests similar ones, and if two environments share a name it asks for the path.
+
+`find` searches every saved environment and never scans either. Each argument is a library name, optionally with a version (`torch`, `numpy==1.26`). A name matches when it is contained in the package name, ignoring case and the difference between `-`, `_` and `.`, so `torch` also finds `torchvision`. A version matches by whole parts: it has to equal the text or start with it followed by `.`, `+` or `-`, so `2.6` finds `2.6.0+cu124` but not `2.60.1`, and `2` finds every `2.x`. The name and the version are tested on the same package. With several arguments an environment must contain all of them, and the result is one table with a row per matching package, grouped by environment, ending with a line like "6 of 15 environments contain torch".
 
 The first scan saves the result to `env.json` in a fixed per-user folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows). After that, `scan` loads the saved result instead of walking the disk again. The details are in `docs/storage-notes.md`.
 
@@ -95,7 +97,7 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 | `render.py` | The spinner with the live folder count, the results of a scan, the table for `list` and the panel and package table for `show`. Only file that imports `rich`. |
 | `models.py` | `EnvInfo` (with its packages) and `Snapshot` dataclasses, and naming the environments. |
 | `store.py` | Saves and loads `env.json`. |
-| `inspector.py` | Inspects the saved data in `env.json`: `print_env()` is the logic of `list`, and `show_env()` finds an environment by name or path, filters its packages and prints them. |
+| `inspector.py` | Inspects the saved data in `env.json`: `print_env()` is the logic of `list`, and `show_env()` prints one environment found by name or path, and `find_packages()` searches all of them for libraries and versions. |
 | `cli.py` | Reads the arguments and runs the `scan`, `list` and `show` commands. For `scan` it checks the folder and decides between the saved scan and a new one. `list` and `show` are handed to `inspector.py`. |
 
 `argparse` handles the command line, so there's no extra dependency there. The only third-party package is `rich`, for the spinner and the table.
@@ -118,7 +120,7 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 - A venv made by `uv` shows its packages with the source `pip`, because the `.dist-info` folder doesn't tell them apart without reading the `INSTALLER` file.
 - A conda environment lists its system libraries as well (`libgcc`, `zlib`...), so `show` is long for them. A filter by source would help.
 - The package count in the `show` caption says "1 packages" when there is only one.
-- `--package` only matches part of a name, and `--pkg-version` only matches a version or its start. Ranges (`numpy>=1.26`) aren't supported.
+- `find` matches part of a name, and a version or its start. Ranges (`numpy>=1.26`) aren't supported, and several libraries always mean "all of them", never "any of them".
 - No handling yet for folders the scanner can't read.
 - A scan of the home folder also lists environments inside backup copies of the project and in `sample_tree/`.
 - `src/try.py` is a scratch file. It can't be imported (`try` is a keyword), and it's ignored by git.

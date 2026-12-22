@@ -91,7 +91,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 ## Design questions I haven't answered
 
 - **Should the field be called `type`?** It shadows Python's built-in `type` inside the class. `env_type` avoids the confusion, at the cost of another format change.
-- **Is the name an identifier?** The planned `envmap show <env>` needs a unique name. The current naming scheme can still produce collisions, and `p.parent.parent` fails for paths close to the root. I'm leaning towards the path being the real key, with the name only used for display and as a convenient way to type it.
+- **Is the name an identifier?** `envmap show <env>` needs a unique name. The current naming scheme can still produce collisions, and `p.parent.parent` fails for paths close to the root. I'm leaning towards the path being the real key, with the name only used for display and as a convenient way to type it.
 - **What should be ignored?** A scan of the home folder also finds environments in backup copies of the project and in `sample_tree/`. Is the skip list the right place to handle that, or should the scan take an exclude option?
 - **Does the saved scan need an age limit?** Right now it's reused forever. Maybe the message is enough, since it already shows the date.
 
