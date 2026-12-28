@@ -1,10 +1,10 @@
 # Storage: what's done, what's open
 
-Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/models.py`, `src/store.py`, `src/cli.py` and `src/inspector.py` (the `list`, `show`, `find` and `scan --update` commands read the saved file through it).
+Notes on saving the environments that a scan finds, and on reusing that saved scan. The code is in `src/envmap/models.py`, `store.py`, `cli.py` and `inspector.py` (`list`, `show`, `find`, `path`, `gpu` and `scan --update` read the saved file through it, and `register` changes it).
 
 ## How it works now
 
-- `models.py` has the `EnvInfo` dataclass (name, path, Python version, type, packages), a `Snapshot` dataclass (scanned folder, scan time, environments) and `build_env_list`, which turns found paths into `EnvInfo` objects. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and while two names still collide, the colliding environments get one more parent folder each, until they differ. A name never starts with a slash. This used to live in a separate `middleware.py`.
+- `models.py` has the `EnvInfo` dataclass (name, path, Python version, type, packages), a `Snapshot` dataclass (scanned folder, scan time, environments) and `build_env_list`, which turns found paths into `EnvInfo` objects. A folder called `.venv` gets its parent's name in front (`BasketIQ/.venv`), and while two names still collide, the colliding environments get one more parent folder each, until they differ. A name never starts with a slash.
 - `store.py` writes and reads `env.json`, which lives in one fixed folder per user (see below). The file is an object, not a bare list:
 
   ```json
@@ -21,7 +21,7 @@ Notes on saving the environments that a scan finds, and on reusing that saved sc
   }
   ```
 
-  `version` is a format number. It stays `3` however many environments are added or removed, and I only bump it when the layout of the file changes. It went from 1 to 2 when the `type` field was added and from 2 to 3 when `packages` was, and an older file is ignored, so the next scan rebuilds it. The packages of my 15 environments (1,757 of them) make the file about 200 KB.
+  `version` is a format number. It stays `3` however many environments are added or removed, and I only bump it when the layout of the file changes. It went from 1 to 2 when the `type` field was added and from 2 to 3 when `packages` was, and an older file is ignored, so the next scan rebuilds it. The packages of my 14 environments (1,760 of them) make the file about 190 KB.
 - `cli.py` decides between the saved scan and a new one:
   1. Without `--refresh`, it loads the saved scan.
   2. It reuses it only if the folder I asked for is the scanned folder or inside it.
@@ -53,8 +53,8 @@ Setting `ENVMAP_HOME` replaces all of this with a folder of my choice, which is 
 - **`python_version` is the real version.** It's read during the scan, and it holds the text `"Unknown"` only when the file can't be read or doesn't say.
 - **The reading works without running anything.** `read_venv_version` reads `pyvenv.cfg`: the version is the `version` line (written by `venv`) or the `version_info` line (written by `uv` and `virtualenv`). `read_conda_version` looks in `conda-meta/` for the file named `python-<digit>…json` and reads its `version` field. A pattern that only checks for `python-` isn't enough, because `python-dateutil` and `python-flatbuffers` live in the same folder. A missing, empty or broken file gives `"Unknown"` and never stops the scan.
 - **The installed libraries are saved with each environment.** Every package is `{"name", "version", "source"}`, where the source is `conda` or `pip`. `read_venv_packages` and `read_conda_packages` in `discover.py` find them from file names only (the `.dist-info` folders in `site-packages`, and the `conda-meta` files), and `show` displays them. The rules, including how a package with several records is resolved, are in `docs/progress.md` under "How the installed libraries are found". Package names are normalised (lower case, runs of `-`, `_` and `.` become one `-`) for venv-style environments, while conda packages keep the name conda gives them (`_libgcc_mutex`).
-- **`env.json` is outside the repository.** It's in a per-user data folder now. The old `.gitignore` entry is only a safety net.
-- **The environment type is saved, and it names the tool.** `conda` for a `conda-meta` folder. For a `pyvenv.cfg`, the file shows which tool made it: a `uv = …` line means `uv`, a `virtualenv = …` line means `virtualenv`, and neither means plain `venv`. It travels through the scan into `EnvInfo` and `env.json`, and `list` shows it in a Type column. The layout of the file didn't change, so older saved scans still load, but they show the old label `pip` and `Unknown` until the next `--refresh`.
+- **`env.json` is outside the repository.** It's in a per-user data folder now.
+- **The environment type is saved, and it names the tool.** `conda` for a `conda-meta` folder. For a `pyvenv.cfg`, the file shows which tool made it: a `uv = …` line means `uv`, a `virtualenv = …` line means `virtualenv`, and neither means plain `venv`. It travels through the scan into `EnvInfo` and `env.json`, and `list` shows it in a Type column.
 - **The location no longer depends on the folder I run the command from.**
 - **The write is crash-safe.** Temporary file plus atomic replace.
 - **Reading the file is safer.** A broken file or an unknown format no longer crashes. I tested a missing file, a corrupt one, bytes that aren't UTF-8, a folder in place of the file and the old list-style one.
@@ -86,7 +86,7 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 - Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
 - A package installed by conda under a different name from its Python name appears twice: `pyqt` from conda's record and `pyqt5` from the `.dist-info` (both with the source `conda`). `conda list` hides the second one.
-- A venv made by `uv` shows its packages with the source `pip`, because telling them apart would mean reading the `INSTALLER` file of every package.
+- Every package of a venv-style environment gets the source `pip`, including those installed by `uv`. Only conda environments read the `INSTALLER` file to tell conda and pip apart.
 - The saved list is as old as the last scan. Installing or removing a package changes nothing in `env.json` until the next `scan --refresh`, or until I accept a `scan --update`, which shows exactly what differs first. An update rescans the folder of the saved scan, so it keeps `root` as it was and never narrows it the way `--refresh` on a subfolder does.
 
 ## Design questions I haven't answered
@@ -98,7 +98,6 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 ## Small cleanups
 
-- `store.py` mixes `"utf_8"` and `"utf-8"`. Both work, but pick one.
 - Type hints like `Snapshot | None` need Python 3.10, so the README says 3.10+. Using `Optional` would bring 3.9 back if I ever want it.
 
 ## Suggested order

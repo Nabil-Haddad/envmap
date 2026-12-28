@@ -26,9 +26,11 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 ## Quick start
 
 ```bash
-python -m pip install rich
-python src/cli.py scan              # find your environments (saved for next time)
-python src/cli.py find torch        # which of them have torch?
+git clone https://github.com/Nabil-Haddad/envmap.git
+cd envmap
+python -m pip install .
+envmap scan              # find your environments (saved for next time)
+envmap find torch        # which of them have torch?
 ```
 
 ```text
@@ -58,9 +60,9 @@ A scan of my home folder takes about 0.2 seconds once the filesystem is cached.
 | `find torch` | Which environments contain torch, and which version |
 | `find numpy==1.26 pandas` | Environments that contain all of these |
 | `gpu` | Which libraries are built for the GPU, with the CUDA version and why |
-| `path <name>` | Print an environment's folder: `cd "$(python src/cli.py path ragas)"` |
+| `path <name>` | Print an environment's folder: `cd "$(envmap path ragas)"` |
 
-Run them as `python src/cli.py <command>`. A command that can't do its job prints why and exits with status 1, so it works in scripts. Ranges like `numpy>=1.26` aren't supported yet.
+A command that can't do its job prints why and exits with status 1, so it works in scripts. Ranges like `numpy>=1.26` aren't supported yet.
 
 ## Roadmap
 
@@ -85,8 +87,8 @@ The details, with the reasons behind them, are in [docs/progress.md](docs/progre
 ## Tests
 
 ```bash
-python -m pip install pytest rich
-python -m pytest test
+python -m pip install -e ".[test]"
+python -m pytest
 ```
 
 The tests build fake environments in temporary folders, so they never touch your real data.

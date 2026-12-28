@@ -4,19 +4,21 @@ Where envmap stands: a scanner that finds environments, a spinner while it works
 
 ## What works
 
+Install it from a clone with `python -m pip install .` (or `-e ".[test]"` to work on it). That gives the `envmap` command, and `python -m envmap` does the same.
+
 ```bash
-python src/cli.py scan                      # scan the home folder, or load the saved scan
-python src/cli.py scan ~/Projects           # one folder (uses the saved scan if it covers it)
-python src/cli.py scan --refresh            # ignore the saved scan and scan again
-python src/cli.py scan --update             # rescan, show what changed, and ask before saving
-python src/cli.py register ~/Projects/api/.venv   # add or refresh one environment without scanning
-python src/cli.py list                      # show the saved environments as a table
-python src/cli.py show ragas                # one environment with every library installed in it
-python src/cli.py find torch        # which environments contain torch, and which version
-python src/cli.py find torch==2.6   # only torch at version 2.6.x
-python src/cli.py find numpy==1.26 pandas   # environments that contain both
-python src/cli.py gpu               # the libraries built for the GPU, from the saved scan
-cd "$(python src/cli.py path ragas)"   # path prints only the folder, so the shell can cd into it
+envmap scan                      # scan the home folder, or load the saved scan
+envmap scan ~/Projects           # one folder (uses the saved scan if it covers it)
+envmap scan --refresh            # ignore the saved scan and scan again
+envmap scan --update             # rescan, show what changed, and ask before saving
+envmap register ~/Projects/api/.venv   # add or refresh one environment without scanning
+envmap list                      # show the saved environments as a table
+envmap show ragas                # one environment with every library installed in it
+envmap find torch        # which environments contain torch, and which version
+envmap find torch==2.6   # only torch at version 2.6.x
+envmap find numpy==1.26 pandas   # environments that contain both
+envmap gpu               # the libraries built for the GPU, from the saved scan
+cd "$(envmap path ragas)"   # path prints only the folder, so the shell can cd into it
 ```
 
 It prints the path of every Python environment it finds. On my machine it finds all 11 real ones (4 conda, 7 venv) in about 0.2 seconds. That number is a warm run, with the directory entries already cached by Linux. A cold run will be slower, and I haven't timed one yet.
@@ -29,13 +31,13 @@ One thing it showed me: my first saved file was older than the rule for packages
 
 `register <path>` puts one environment into the saved scan without walking the disk. `register_env()` in `cli.py` checks the path, looks at the folder with `inspect_folder()` and rebuilds the list: if the path is already saved its entry is replaced, otherwise the environment is added, and the names are rebuilt for the whole list so a collision still gets resolved. It doesn't ask for confirmation, since I typed the path on purpose. It refuses a folder that doesn't exist, one that is not an environment (no `pyvenv.cfg` and no `conda-meta`), and one outside the scanned folder, and each refusal exits with status 1. That last rule is a shortcut. The saved file has one `root`, and `scan --update` only rescans it, so an environment outside it would be reported as deleted the next time. Allowing it would need the file to remember the registered paths separately, which I'm leaving for later. The scan time in the file stays the one of the real scan, because registering isn't a scan.
 
-`path <name>` prints the folder of one environment, found the same way as for `show`, and nothing else. It is meant for the shell: `cd "$(python src/cli.py path ragas)"`. A few details come from that. It uses a plain `print`, because `rich` would wrap a long path at the width of the terminal and insert a line break in it. Every message (unknown name, ambiguous name, no saved scan) goes to stderr through `err_console` in `render.py`, because `$(...)` captures stdout and the `cd` would otherwise receive the error text. And on failure it exits with status 1, so `cd "$(...)"` and `&&` chains stop. `find_env()` writes its messages to stderr too, which `show` shares. A program can't change the directory of the shell that started it, so the `cd` has to stay in the shell. A deleted environment is still printed until the next update removes it.
+`path <name>` prints the folder of one environment, found the same way as for `show`, and nothing else. It is meant for the shell: `cd "$(envmap path ragas)"`. A few details come from that. It uses a plain `print`, because `rich` would wrap a long path at the width of the terminal and insert a line break in it. Every message (unknown name, ambiguous name, no saved scan) goes to stderr through `err_console` in `render.py`, because `$(...)` captures stdout and the `cd` would otherwise receive the error text. And on failure it exits with status 1, so `cd "$(...)"` and `&&` chains stop. `find_env()` writes its messages to stderr too, which `show` shares. A program can't change the directory of the shell that started it, so the `cd` has to stay in the shell. A deleted environment is still printed until the next update removes it.
 
 `list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
 
 `show <name>` also never scans. It takes the name that `list` shows (case doesn't matter) or the full path, and prints a panel with the type, Python version, path and package count, followed by a table of every library with its version and whether conda or pip installed it. If the name is unknown it suggests similar ones, and if two environments share a name it asks for the path. Those messages go to stderr and the exit status is 1, like `path`.
 
-`find` searches every saved environment and never scans either. Each argument is a library name, optionally with a version (`torch`, `numpy==1.26`). A name matches when it is contained in the package name, ignoring case and the difference between `-`, `_` and `.`, so `torch` also finds `torchvision`. A version matches by whole parts: it has to equal the text or start with it followed by `.`, `+` or `-`, so `2.6` finds `2.6.0+cu124` but not `2.60.1`, and `2` finds every `2.x`. The name and the version are tested on the same package. Only `LIBRARY` and `LIBRARY==VERSION` are accepted. Anything with another operator (`numpy>=1.26`, `numpy<2`) or without a name (`==1.26`) is refused with a message and exit status 1, because the first would otherwise be read as a library with a strange name and give an empty result that looks like an answer. With several arguments an environment must contain all of them, and the result is one table with a row per matching package, grouped by environment, ending with a line like "6 of 15 environments contain torch".
+`find` searches every saved environment and never scans either. Each argument is a library name, optionally with a version (`torch`, `numpy==1.26`). A name matches when it is contained in the package name, ignoring case and the difference between `-`, `_` and `.`, so `torch` also finds `torchvision`. A version matches by whole parts: it has to equal the text or start with it followed by `.`, `+` or `-`, so `2.6` finds `2.6.0+cu124` but not `2.60.1`, and `2` finds every `2.x`. The name and the version are tested on the same package. Only `LIBRARY` and `LIBRARY==VERSION` are accepted. Anything with another operator (`numpy>=1.26`, `numpy<2`) or without a name (`==1.26`) is refused with a message and exit status 1, because the first would otherwise be read as a library with a strange name and give an empty result that looks like an answer. With several arguments an environment must contain all of them, and the result is one table with a row per matching package, grouped by environment, ending with a line like "6 of 14 environments contain torch".
 
 `gpu` lists the libraries that were installed with GPU support, and never scans unless there is nothing saved. `gpu_search()` in `cli.py` loads the saved scan. If there is none it asks `Scan <home folder> now? [y/N]`: a no, or no terminal, prints "Nothing was scanned" to stderr and exits with status 1, and a yes scans, saves and carries on. The question is the same one `scan --update` asks, so both use one `confirm()` helper. It trusts the saved scan even if it is old, so the table's caption says when the scan was made and suggests `scan --update`.
 
@@ -118,6 +120,8 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 
 ## How the pieces fit
 
+The code is the package `envmap` in `src/envmap/`, and `pyproject.toml` describes it for setuptools: the `rich` dependency, Python 3.10 or newer, the `envmap` command (`envmap.cli:main`) and the pytest settings. The modules import each other with relative imports, so they only work as a package, and `python src/envmap/cli.py` doesn't run any more.
+
 | File | Job |
 |---|---|
 | `discover.py` | Walks the tree and yields each folder with its type, Python version and installed packages. `inspect_folder()` is the check for one folder, also used by `register`, and `read_cuda_build()` reads how torch or tensorflow was built. Doesn't print. |
@@ -143,7 +147,7 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 - Poetry and pipenv environments show up as `virtualenv`, because they are created with it.
 - The `virtualenv` detection was only tested with a made-up file.
 - Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
-- A venv made by `uv` shows its packages with the source `pip`, because the `.dist-info` folder doesn't tell them apart without reading the `INSTALLER` file.
+- Every package of a venv-style environment, including one made by `uv`, shows the source `pip`. Only conda environments read the `INSTALLER` file.
 - A conda environment lists its system libraries as well (`libgcc`, `zlib`...), so `show` is long for them. A filter by source would help.
 - `gpu` is a heuristic over names. A GPU build whose environment has no suffix, no companion packages and no readable build file isn't listed, and jax, onnxruntime and cupy are never read from disk.
 - `find` matches part of a name, and a version or its start. Ranges (`numpy>=1.26`) are refused, and several libraries always mean "all of them", never "any of them". A change of source (conda to pip) at the same version isn't reported by `scan --update`, and `path` doesn't warn when the folder of an environment is gone.
@@ -153,7 +157,7 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 
 ## Tests
 
-`test/` has about 380 tests, run with `python -m pytest test`. `conftest.py` points `ENVMAP_HOME` to a throwaway folder before anything is imported, and `factories.py` builds fake venvs, conda environments and saved records. Most of them call the functions directly. `test_cli.py` runs the real commands as subprocesses, and answers the question of `scan --update` (and of `gpu`, in `test_gpu.py`) through a pseudo-terminal, because the code refuses to save without one. I wrote them to be strict and let them fail first, and they found these, now fixed:
+`test/` has about 380 tests, run with `python -m pytest`. `conftest.py` points `ENVMAP_HOME` to a throwaway folder before anything is imported, and `factories.py` builds fake venvs, conda environments and saved records. Most of them call the functions directly. `test_cli.py` runs the real commands as subprocesses, and answers the question of `scan --update` (and of `gpu`, in `test_gpu.py`) through a pseudo-terminal, because the code refuses to save without one. I wrote them to be strict and let them fail first, and they found these, now fixed:
 
 - `env.json` with bytes that aren't UTF-8, or a folder in its place, crashed `load_envs` instead of counting as "no saved scan".
 - A conda `python-*.json` that held a JSON list crashed `read_conda_version`, and one broken record could hide a good one.
@@ -168,3 +172,5 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 2. Time a cold scan and decide whether the skip lists need work.
 3. Decide what `--refresh` of a subfolder should do to the saved scan.
 4. Check the saved GPU result against the driver: `nvidia-smi` could say which of the listed environments my machine can really run. It is a system command and not an inspection of an environment, so it is kept out of `gpu` for now.
+5. Add continuous integration on GitHub Actions: the tests on Linux, Windows and macOS with Python 3.10 to 3.13, and a build check. The tests that use a pseudo-terminal (`pty`) don't exist on Windows, so they need to be skipped there first.
+6. Publish to PyPI. The name `envmap` was free when I checked, and a release can use trusted publishing, so no token is stored.
