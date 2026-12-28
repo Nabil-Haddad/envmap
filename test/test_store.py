@@ -20,7 +20,7 @@ def test_round_trip(tmp_path):
     target = tmp_path / "env.json"
     save_envs(sample(), Path("/w"), target)
     snapshot = load_envs(target)
-    assert snapshot.root == "/w"
+    assert snapshot.root == str(Path("/w"))
     assert snapshot.envs == sample()
 
 
@@ -70,7 +70,7 @@ def test_save_overwrites_the_previous_scan(tmp_path):
     save_envs(sample(), Path("/w"), target)
     save_envs(sample()[:1], Path("/w2"), target)
     snapshot = load_envs(target)
-    assert snapshot.root == "/w2"
+    assert snapshot.root == str(Path("/w2"))
     assert len(snapshot.envs) == 1
 
 

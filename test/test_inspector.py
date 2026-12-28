@@ -206,6 +206,7 @@ def test_find_env_by_path_with_trailing_slash():
 
 def test_find_env_by_path_with_tilde(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     snap = snapshot_of(make_env("ragas", str(tmp_path / "v" / "ragas")))
     assert find_env(snap, "~/v/ragas").name == "ragas"
 

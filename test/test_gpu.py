@@ -226,7 +226,7 @@ def test_cli_gpu_without_scan_and_a_yes_scans_then_searches(home, tmp_path):
     env = {**environment(home), "HOME": str(fake_home), "USERPROFILE": str(fake_home)}
     master, slave = pty.openpty()
     try:
-        proc = subprocess.Popen([sys.executable, "-m", "envmap", "gpu"], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        proc = subprocess.Popen([sys.executable, "-m", "envmap", "gpu"], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=env)
         os.write(master, b"y\n")
         out, err = proc.communicate(timeout=120)
     finally:

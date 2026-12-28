@@ -22,8 +22,8 @@ def test_fields_and_order_are_preserved():
     found = [("/a/x", "conda", "3.10.1", [pkg("n", "1")]), ("/b/y", "uv", "3.12.0", [])]
     envs = build_env_list(found)
     assert [(e.path, e.type, e.python_version, e.packages) for e in envs] == [
-        ("/a/x", "conda", "3.10.1", [pkg("n", "1")]),
-        ("/b/y", "uv", "3.12.0", []),
+        (str(Path("/a/x")), "conda", "3.10.1", [pkg("n", "1")]),
+        (str(Path("/b/y")), "uv", "3.12.0", []),
     ]
 
 
@@ -83,7 +83,7 @@ def test_input_order_does_not_change_the_name_of_an_environment():
 
 def test_accepts_path_objects_and_stores_strings():
     envs = build_env_list([(Path("/a/b"), "venv", "3.11", [])])
-    assert envs[0].path == "/a/b"
+    assert envs[0].path == str(Path("/a/b"))
 
 
 def test_scan_changes_without_anything_has_no_changes():

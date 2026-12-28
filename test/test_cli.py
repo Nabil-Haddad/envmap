@@ -21,7 +21,7 @@ def environment(home):
 
 
 def run(home, *args):
-    return subprocess.run([sys.executable, "-m", "envmap", *args], capture_output=True, text=True,
+    return subprocess.run([sys.executable, "-m", "envmap", *args], capture_output=True, encoding="utf-8",
                           env=environment(home), stdin=subprocess.DEVNULL, timeout=120)
 
 
@@ -29,7 +29,7 @@ def run_with_terminal(home, answer, *args):
     master, slave = pty.openpty()
     try:
         proc = subprocess.Popen([sys.executable, "-m", "envmap", *args], stdin=slave, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, env=environment(home))
+                                stderr=subprocess.PIPE, encoding="utf-8", env=environment(home))
         os.write(master, answer.encode())
         out, err = proc.communicate(timeout=120)
     finally:
@@ -212,7 +212,7 @@ def test_path_prints_only_the_folder(scanned):
 def test_path_can_be_used_to_change_directory(scanned):
     home, ws = scanned
     result = subprocess.run(["bash", "-c", f'cd "$({CLI} path ai_app)" && pwd'],
-                            capture_output=True, text=True, env=environment(home), timeout=120)
+                            capture_output=True, encoding="utf-8", env=environment(home), timeout=120)
     assert result.stdout.strip() == str(ws / "conda" / "ai_app")
 
 
@@ -229,7 +229,7 @@ def test_a_failed_path_does_not_run_the_cd(scanned, tmp_path):
     home, _ = scanned
     start = tmp_path
     result = subprocess.run(["bash", "-c", f'cd "{start}" && cd "$({CLI} path nope 2>/dev/null)" ; pwd'],
-                            capture_output=True, text=True, env=environment(home), timeout=120)
+                            capture_output=True, encoding="utf-8", env=environment(home), timeout=120)
     assert result.stdout.strip() == str(start)
 
 
@@ -480,3 +480,35 @@ def test_a_corrupt_saved_file_is_treated_as_no_saved_scan_and_rebuilt(scanned):
     assert "No saved scan yet" in run(home, "list").stdout
     assert run(home, "scan", str(ws)).returncode == 0
     assert len(names(home)) == 3
+
+
+class FakeInput:
+    def __init__(self, tty, answer=None):
+        self.tty, self.answer = tty, answer
+
+    def isatty(self):
+        return self.tty
+
+
+@pytest.mark.parametrize("answer,expected", [("y\n", True), ("YES", True), (" yes ", True), ("n", False), ("", False), ("maybe", False)])
+def test_confirm_reads_the_answer(monkeypatch, answer, expected):
+    from envmap.cli import confirm
+    monkeypatch.setattr(sys, "stdin", FakeInput(True))
+    monkeypatch.setattr("builtins.input", lambda prompt="": answer)
+    assert confirm("Go on?") is expected
+
+
+def test_confirm_without_a_terminal_never_asks(monkeypatch):
+    from envmap.cli import confirm
+    monkeypatch.setattr(sys, "stdin", FakeInput(False))
+    monkeypatch.setattr("builtins.input", lambda prompt="": pytest.fail("asked"))
+    assert confirm("Go on?") is False
+
+
+def test_confirm_with_a_closed_input_is_a_no(monkeypatch):
+    from envmap.cli import confirm
+    def closed(prompt=""):
+        raise EOFError
+    monkeypatch.setattr(sys, "stdin", FakeInput(True))
+    monkeypatch.setattr("builtins.input", closed)
+    assert confirm("Go on?") is False
