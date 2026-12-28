@@ -93,12 +93,11 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 - **Should the field be called `type`?** It shadows Python's built-in `type` inside the class. `env_type` avoids the confusion, at the cost of another format change.
 - **Is the name an identifier?** `envmap show <env>` needs a unique name. Names are unique inside one scan now, because colliding ones grow by a parent folder until they differ. But a name can change when another environment with the same tail is added, so it isn't stable. I'm leaning towards the path being the real key, with the name only used for display and as a convenient way to type it.
-- **What should be ignored?** A scan of the home folder also finds environments in backup copies of the project and in `sample_tree/`. Is the skip list the right place to handle that, or should the scan take an exclude option?
+- **What should be ignored?** A scan also finds environments in backup copies of a project, which are real folders with real markers. The skip list is for folders that never hold environments, so it is the wrong place for them. An exclude option on `scan`, chosen by the user, fits better.
 - **Does the saved scan need an age limit?** Right now it's reused forever. Maybe the message is enough, since it already shows the date.
 
 ## Small cleanups
 
-- `models.py` imports `asdict` without using it.
 - `store.py` mixes `"utf_8"` and `"utf-8"`. Both work, but pick one.
 - Type hints like `Snapshot | None` need Python 3.10, so the README says 3.10+. Using `Optional` would bring 3.9 back if I ever want it.
 

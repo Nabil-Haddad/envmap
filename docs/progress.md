@@ -140,7 +140,6 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 
 ## Known loose ends
 
-- `discover.py` imports `home_dir`, `sample_dir` and `sys` without using them, and `models.py` imports `asdict` without using it.
 - Poetry and pipenv environments show up as `virtualenv`, because they are created with it.
 - The `virtualenv` detection was only tested with a made-up file.
 - Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
@@ -149,7 +148,7 @@ Still true on Windows: the old `cmd.exe` console may draw the spinner and the ta
 - `gpu` is a heuristic over names. A GPU build whose environment has no suffix, no companion packages and no readable build file isn't listed, and jax, onnxruntime and cupy are never read from disk.
 - `find` matches part of a name, and a version or its start. Ranges (`numpy>=1.26`) are refused, and several libraries always mean "all of them", never "any of them". A change of source (conda to pip) at the same version isn't reported by `scan --update`, and `path` doesn't warn when the folder of an environment is gone.
 - No handling yet for folders the scanner can't read.
-- A scan of the home folder also lists environments inside backup copies of the project and in `sample_tree/`.
+- A scan lists every environment it finds, including those in backup copies of a project and in the `sample_tree/` test fixtures, which are bare markers with no packages and an unknown Python version. A folder can't be excluded yet. An `--exclude` option for `scan` is the likely fix. Package count isn't a usable filter, since a new `uv` environment has none.
 - `src/try.py` is a scratch file. It can't be imported (`try` is a keyword), and it's ignored by git.
 
 ## Tests
