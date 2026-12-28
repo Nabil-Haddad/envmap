@@ -52,7 +52,7 @@ Setting `ENVMAP_HOME` replaces all of this with a folder of my choice, which is 
 
 - **`python_version` is the real version.** It's read during the scan, and it holds the text `"Unknown"` only when the file can't be read or doesn't say.
 - **The reading works without running anything.** `read_venv_version` reads `pyvenv.cfg`: the version is the `version` line (written by `venv`) or the `version_info` line (written by `uv` and `virtualenv`). `read_conda_version` looks in `conda-meta/` for the file named `python-<digit>…json` and reads its `version` field. A pattern that only checks for `python-` isn't enough, because `python-dateutil` and `python-flatbuffers` live in the same folder. A missing, empty or broken file gives `"Unknown"` and never stops the scan.
-- **The installed libraries are saved with each environment.** Every package is `{"name", "version", "source"}`, where the source is `conda` or `pip`. `read_venv_packages` and `read_conda_packages` in `discover.py` find them from file names only (the `.dist-info` folders in `site-packages`, and the `conda-meta` files), and `show` displays them. The rules, including how a package with several records is resolved, are in `docs/progress.md` under "How the installed libraries are found". Package names are normalised (lower case, runs of `-`, `_` and `.` become one `-`) for venv-style environments, while conda packages keep the name conda gives them (`_libgcc_mutex`).
+- **The installed libraries are saved with each environment.** Every package is `{"name", "version", "source"}`, where the source is the tool that installed it: `conda`, `uv` or `pip`. `read_venv_packages` and `read_conda_packages` in `discover.py` find them from file names only (the `.dist-info` and `.egg-info` entries in `site-packages`, and the `conda-meta` files), and `show` displays them. The rules, including how a package with several records is resolved, are in `docs/progress.md` under "How the installed libraries are found". The source comes from the `INSTALLER` file of the `.dist-info`, so a scan saved before that was added still says `pip` for `uv` packages until the next `scan --refresh`. The layout of the file didn't change, so the format number stays 3. Package names are normalised (lower case, runs of `-`, `_` and `.` become one `-`) for venv-style environments, while conda packages keep the name conda gives them (`_libgcc_mutex`).
 - **`env.json` is outside the repository.** It's in a per-user data folder now.
 - **The environment type is saved, and it names the tool.** `conda` for a `conda-meta` folder. For a `pyvenv.cfg`, the file shows which tool made it: a `uv = …` line means `uv`, a `virtualenv = …` line means `virtualenv`, and neither means plain `venv`. It travels through the scan into `EnvInfo` and `env.json`, and `list` shows it in a Type column.
 - **The location no longer depends on the folder I run the command from.**
@@ -78,15 +78,15 @@ The alternative is to update only the entries under that subfolder and keep the 
 
 ### 3. Limits of the type and version detection
 
-- `virtualenv` detection follows how that tool documents its file. None of my environments was made by it, so I only tested it with a made-up file. Its `version_info` line says `3.11.4.final.0`, and only the release numbers (`3.11.4`) are kept.
+- `virtualenv` is detected from its own line in `pyvenv.cfg`, and the test uses the file written by the real `virtualenv` 21.19.0. Its `version_info` line says `3.10.20.final.0`, and only the release numbers (`3.10.20`) are kept.
 - Poetry and pipenv create their environments with `virtualenv`, so they show up as `virtualenv`. Only the folder (for example `~/.cache/pypoetry/virtualenvs`) could tell them apart.
 - A conda environment with no Python package shows `Unknown`.
 
 ### 4. Limits of the package list
 
-- Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
 - A package installed by conda under a different name from its Python name appears twice: `pyqt` from conda's record and `pyqt5` from the `.dist-info` (both with the source `conda`). `conda list` hides the second one.
-- Every package of a venv-style environment gets the source `pip`, including those installed by `uv`. Only conda environments read the `INSTALLER` file to tell conda and pip apart.
+- A tool other than conda and `uv` (Poetry, for example) is labelled `pip`.
+- An `.egg-info` record lists a package only when no `.dist-info` and no conda record knows its name, because it is the weakest evidence.
 - The saved list is as old as the last scan. Installing or removing a package changes nothing in `env.json` until the next `scan --refresh`, or until I accept a `scan --update`, which shows exactly what differs first. An update rescans the folder of the saved scan, so it keeps `root` as it was and never narrows it the way `--refresh` on a subfolder does.
 
 ## Design questions I haven't answered

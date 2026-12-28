@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from envmap.discover import (find_site_packages, installer_of, list_dist_info, normalize_name,
+from envmap.discover import (find_site_packages, installer_of, list_dist_info, list_egg_info, normalize_name,
                       read_conda_packages, read_venv_packages, version_key)
 from factories import as_dict, make_conda, make_venv
 
@@ -149,9 +149,19 @@ def test_installer_conda(tmp_path):
     assert installer_of(tmp_path) == "conda"
 
 
-@pytest.mark.parametrize("content", ["pip\n", "uv\n", "", "Conda\n", "conda-forge\n"])
+@pytest.mark.parametrize("content", ["pip\n", "", "Conda\n", "conda-forge\n", "poetry\n"])
 def test_installer_other_values_are_pip(tmp_path, content):
     (tmp_path / "INSTALLER").write_text(content)
+    assert installer_of(tmp_path) == "pip"
+
+
+def test_installer_uv(tmp_path):
+    (tmp_path / "INSTALLER").write_text("uv")
+    assert installer_of(tmp_path) == "uv"
+
+
+def test_installer_that_is_not_text_is_pip(tmp_path):
+    (tmp_path / "INSTALLER").write_bytes(b"\xff\xfe\x00")
     assert installer_of(tmp_path) == "pip"
 
 
@@ -206,9 +216,92 @@ def test_pip_only_package_is_added_with_source_pip(tmp_path):
     assert as_dict(read_conda_packages(env))["requests"] == ("2.31.0", "pip")
 
 
-def test_uv_installed_package_in_conda_is_labelled_pip(tmp_path):
+def test_uv_installed_package_in_conda_is_labelled_uv(tmp_path):
     env = make_conda(tmp_path, dist_infos=[("httpx-0.27.0", "uv", True)])
-    assert as_dict(read_conda_packages(env))["httpx"] == ("0.27.0", "pip")
+    assert as_dict(read_conda_packages(env))["httpx"] == ("0.27.0", "uv")
+
+
+def venv_with_installers(root, entries):
+    env = make_venv(root)
+    site = next((env / "lib").glob("python3*/site-packages"))
+    for folder, installer in entries:
+        info = site / f"{folder}.dist-info"
+        info.mkdir()
+        if installer is not None:
+            (info / "INSTALLER").write_text(installer)
+    return env, site
+
+
+def test_venv_packages_carry_the_tool_that_installed_them(tmp_path):
+    env, _ = venv_with_installers(tmp_path / "v", [("httpx-0.27.0", "uv"), ("rich-13.0.0", "pip\n"), ("old-1.0", None)])
+    assert as_dict(read_venv_packages(env)) == {"httpx": ("0.27.0", "uv"), "rich": ("13.0.0", "pip"), "old": ("1.0", "pip")}
+
+
+def test_venv_duplicate_keeps_the_source_of_the_winning_version(tmp_path):
+    env, _ = venv_with_installers(tmp_path / "v", [("httpx-0.26.0", "pip\n"), ("httpx-0.27.0", "uv")])
+    assert as_dict(read_venv_packages(env)) == {"httpx": ("0.27.0", "uv")}
+
+
+@pytest.mark.parametrize("entry,expected", [
+    ("munkres-1.1.4-py3.9.egg-info", ("munkres", "1.1.4")),
+    ("PyQt5_sip-12.17.0-py3.10.egg-info", ("pyqt5-sip", "12.17.0")),
+    ("six-1.16.0.egg-info", ("six", "1.16.0")),
+    ("foo_2fa-1.0-py3.8.egg-info", ("foo-2fa", "1.0")),
+])
+def test_egg_info_names_and_versions(tmp_path, entry, expected):
+    (tmp_path / entry).mkdir()
+    assert list_egg_info(tmp_path) == [expected]
+
+
+@pytest.mark.parametrize("entry", ["mypkg.egg-info", "egg-info", "-1.0.egg-info", "pkg-1.0.dist-info", "pkg-abc.egg-info"])
+def test_egg_info_entries_without_a_version_are_ignored(tmp_path, entry):
+    (tmp_path / entry).mkdir()
+    assert list_egg_info(tmp_path) == []
+
+
+def test_egg_info_may_be_a_file(tmp_path):
+    (tmp_path / "munkres-1.1.4-py3.9.egg-info").write_text("Metadata-Version: 1.1\n")
+    assert list_egg_info(tmp_path) == [("munkres", "1.1.4")]
+
+
+def test_egg_info_highest_version_wins(tmp_path):
+    (tmp_path / "pkg-1.0-py3.9.egg-info").mkdir()
+    (tmp_path / "pkg-2.0-py3.9.egg-info").mkdir()
+    assert list_egg_info(tmp_path) == [("pkg", "2.0")]
+
+
+def test_egg_info_in_a_missing_folder(tmp_path):
+    assert list_egg_info(tmp_path / "gone") == []
+
+
+def test_venv_lists_a_package_that_only_has_an_egg_info(tmp_path):
+    env, site = venv_with_installers(tmp_path / "v", [("rich-13.0.0", "pip")])
+    (site / "legacy-0.9-py3.11.egg-info").mkdir()
+    assert as_dict(read_venv_packages(env)) == {"legacy": ("0.9", "pip"), "rich": ("13.0.0", "pip")}
+
+
+def test_venv_dist_info_beats_an_egg_info_of_the_same_name(tmp_path):
+    env, site = venv_with_installers(tmp_path / "v", [("rich-13.0.0", "uv")])
+    (site / "rich-12.0.0-py3.11.egg-info").mkdir()
+    assert as_dict(read_venv_packages(env)) == {"rich": ("13.0.0", "uv")}
+
+
+def test_conda_lists_an_egg_info_the_record_does_not_know(tmp_path):
+    env = make_conda(tmp_path, ["zlib-1.2.13-h0_0"], python=None)
+    (next((env / "lib").glob("python3*/site-packages")) / "legacy-0.9-py3.10.egg-info").mkdir()
+    assert as_dict(read_conda_packages(env)) == {"zlib": ("1.2.13", "conda"), "legacy": ("0.9", "pip")}
+
+
+def test_conda_record_beats_its_own_egg_info(tmp_path):
+    env = make_conda(tmp_path, ["pyqt5-sip-12.17.0-py310_0"], python=None)
+    (next((env / "lib").glob("python3*/site-packages")) / "PyQt5_sip-12.17.0-py3.10.egg-info").mkdir()
+    assert as_dict(read_conda_packages(env)) == {"pyqt5-sip": ("12.17.0", "conda")}
+
+
+def test_conda_dist_info_beats_an_egg_info(tmp_path):
+    env = make_conda(tmp_path, dist_infos=[("rich-13.0.0", "uv", True)], python=None)
+    (next((env / "lib").glob("python3*/site-packages")) / "rich-12.0.0-py3.10.egg-info").mkdir()
+    assert as_dict(read_conda_packages(env)) == {"rich": ("13.0.0", "uv")}
 
 
 def test_conda_installed_dist_info_without_a_record_is_labelled_conda(tmp_path):

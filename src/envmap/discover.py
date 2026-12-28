@@ -151,6 +151,26 @@ def list_dist_info(site_packages: Path) -> list[tuple[str, str, str]]:
     return found
 
 
+EGG_INFO = re.compile(r"^(?P<name>.+?)-(?P<version>\d[^-]*)(?:-py\d+(?:\.\d+)*)?\.egg-info$")
+
+
+def list_egg_info(site_packages: Path) -> list[tuple[str, str]]:
+    # Old-style records (setup.py installs, and a few conda packages): munkres-1.1.4-py3.9.egg-info. File names only.
+    # Returns (normalised name, version). A develop-mode folder such as mypkg.egg-info has no version, so it is skipped
+    try:
+        entries = os.listdir(site_packages)
+    except OSError:
+        return []
+    best = {}  # a name can have two records after an upgrade; the highest version wins, as for .dist-info
+    for entry in entries:
+        match = EGG_INFO.match(entry)
+        if match:
+            name = normalize_name(match["name"])
+            if name not in best or version_key(match["version"]) > version_key(best[name]):
+                best[name] = match["version"]
+    return list(best.items())
+
+
 def read_venv_packages(env_path: Path) -> list[dict]:
     # Libraries and tools installed in a venv-style environment, as [{"name", "version", "source"}]
     site_packages = find_site_packages(env_path)
@@ -159,15 +179,22 @@ def read_venv_packages(env_path: Path) -> list[dict]:
         # an interrupted upgrade can leave an old .dist-info behind, so when a name appears twice the highest version wins
         if name not in best or version_key(version) > version_key(best[name][0]):
             best[name] = (version, folder)
-    return [{"name": name, "version": version, "source": "pip"} for name, (version, _) in sorted(best.items())]
+    found = {name: {"name": name, "version": version, "source": installer_of(site_packages / folder)} for name, (version, folder) in best.items()}
+    # an .egg-info is the weakest record: it counts only for a name that has no .dist-info
+    for name, version in list_egg_info(site_packages) if site_packages else []:
+        if name not in found:
+            found[name] = {"name": name, "version": version, "source": "pip"}
+    return [found[name] for name in sorted(found)]
 
 
 def installer_of(dist_info: Path) -> str:
     # pip, uv and conda each write their own name into the INSTALLER file of a .dist-info folder
+    # a missing file or any other tool (poetry, rye...) counts as pip
     try:
-        return "conda" if (dist_info / "INSTALLER").read_text(encoding="utf-8").strip() == "conda" else "pip"
-    except OSError:
+        installer = (dist_info / "INSTALLER").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
         return "pip"
+    return installer if installer in ("conda", "uv") else "pip"
 
 
 def read_conda_packages(env_path: Path) -> list[dict]:
@@ -207,12 +234,11 @@ def read_conda_packages(env_path: Path) -> list[dict]:
         # otherwise pip changed the package after conda installed it (or conda does not know it): the highest version wins
         version, folder = max(items, key=lambda item: version_key(item[0]))
         found[name] = {"name": name, "version": version, "source": installer_of(site_packages / folder)}
+    # an .egg-info is the weakest record: it adds a package only when neither conda nor a .dist-info knows the name
+    for name, version in list_egg_info(site_packages):
+        if name not in found:
+            found[name] = {"name": name, "version": version, "source": "pip"}
     return sorted(found.values(), key=lambda package: package["name"])
-
-
-
-
-
 
 
 def inspect_folder(current_dir: Path, dirnames: list[str], filenames: list[str]) -> tuple[bool, str | None, str | None, list[dict] | None]:

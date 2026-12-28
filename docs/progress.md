@@ -81,21 +81,24 @@ Two functions in `discover.py`, one per kind of environment, each taking the env
 1. Find `site-packages` (`Lib\site-packages` on Windows, `lib/python3.x/site-packages` elsewhere) and keep only the entries ending in `.dist-info`. That drops `numpy/`, `numpy.libs/`, `__pycache__/` and the `.pth` files.
 2. Remove the ending and split on the last `-`: `scikit_learn-1.3.0` gives `scikit_learn` and `1.3.0`. A local version such as `2.6.0+cu124` is kept whole, which also shows whether a torch build is for the GPU.
 3. Normalise the name: lower case, and every run of `-`, `_` and `.` becomes one `-`.
+4. Read the `INSTALLER` file of each `.dist-info` for the source label: `uv` for a package installed by `uv`, and `pip` for anything else.
+5. Add the old-style `.egg-info` records (`munkres-1.1.4-py3.9.egg-info`) for names that have no `.dist-info`. They come from `setup.py` installs. `.egg-info` is the weakest evidence, so it never replaces a `.dist-info`.
 
 **conda environments** (`read_conda_packages`):
 
 1. Take the `.json` files from `conda-meta/`. `history` has no `.json` ending, so it's ignored.
 2. Remove the ending and split from the right twice: `python-dateutil-2.9.0.post0-pyhe01879c_2` gives name, version and build. A single split from the left would cut `python-dateutil` in two.
-3. Add the `.dist-info` folders from `site-packages`, so packages installed with pip show up too.
+3. Add the `.dist-info` folders from `site-packages`, so packages installed with pip or `uv` show up too.
+4. Add the `.egg-info` records whose name neither conda nor a `.dist-info` knows. Conda packages that ship an `.egg-info` (`munkres`, `PyQt5_sip`) are already covered by conda's own record, which stands.
 
 **What I had to add to those steps.** Mixing pip and conda leaves stale records behind. `ai_app` has 14 packages with two `.dist-info` folders, and I first resolved them by taking the highest version. I checked that against what Python really imports, and it was wrong: `pillow`, `protobuf` and `wrapt` in `tf_gpu` all have a stale pip copy with a *higher* version than the one in use. What works on every case I tested:
 
 - Each `.dist-info` has a small `INSTALLER` file that says who installed it: conda, pip or uv. If conda knows the package and conda's own `.dist-info` (installer `conda`) is still on disk, conda's record stands, even when the version in that `.dist-info` differs. `pdfminer.six` is the example: its `.dist-info` says `0.0.0`, while conda's record has the real `20251230`. Older environments may have no `INSTALLER` file, so a complete `.dist-info` (one with a `METADATA` file) of conda's version counts as well.
 - If conda's own `.dist-info` is gone or incomplete, pip replaced the package. When pip upgrades a conda package it removes conda's copy first. `tensorflow` in `ai_app` is the example: pip upgraded it to 2.20.0 and left a half-deleted 2.19.1 behind with no `INSTALLER`. The highest version wins.
 - If conda doesn't know the package at all, the highest version wins too.
-- The `INSTALLER` file of the winning `.dist-info` also gives the source label. Without it, `PyQt5` and `blis` would show as pip, because conda installed them under a different name from its own package.
+- The `INSTALLER` file of the winning `.dist-info` also gives the source label (`conda`, `uv` or `pip`). Without it, `PyQt5` and `blis` would show as pip, because conda installed them under a different name from its own package.
 
-**How I checked it.** Both venvs I tried match `pip list` exactly (91 of 91 and 122 of 122), and the conda environment `mini-rag` matches `conda list` (184 of 184). In `ai_app` and `tf_gpu` the two disagree with me on 14 versions (13 and 1), so I compared both with the versions Python imports. `conda list` is the one that prefers the stale pip leftovers, and my result agrees with the running code in every case I could test but `tqdm`, where conda-meta and the `.dist-info` say 4.68.2 and the code reports 4.67.3. I can't explain that one.
+**How I checked it.** The `uv` environments show `uv` for every package, and the `pip` one shows `pip` for all 91. The `virtualenv` detection was run against an environment created by the real `virtualenv` 21.19.0, and its `pyvenv.cfg` is one of the test fixtures. Both venvs I tried match `pip list` exactly (91 of 91 and 122 of 122), and the conda environment `mini-rag` matches `conda list` (184 of 184). In `ai_app` and `tf_gpu` the two disagree with me on 14 versions (13 and 1), so I compared both with the versions Python imports. `conda list` is the one that prefers the stale pip leftovers, and my result agrees with the running code in every case I could test but `tqdm`, where conda-meta and the `.dist-info` say 4.68.2 and the code reports 4.67.3. I can't explain that one.
 
 ## The conda base problem
 
@@ -142,22 +145,19 @@ The code is the package `envmap` in `src/envmap/`, and `pyproject.toml` describe
 - The first version of the saved-scan check compared against `None`, but the loader returned an empty list when the file was missing. So a first run on a fresh machine would never have scanned. Cached results also printed as dictionaries, because the two branches returned different types.
 - A git object file was left empty after a crash, which broke the repository history. I recovered it by deleting the empty files and fetching them again from GitHub, after making a backup first.
 
-## Known loose ends
+## Known limits
 
-- Poetry and pipenv environments show up as `virtualenv`, because they are created with it.
-- The `virtualenv` detection was only tested with a made-up file.
-- Old-style `.egg-info` records are not read. A few conda packages still use them, but conda's own record covers those.
-- Every package of a venv-style environment, including one made by `uv`, shows the source `pip`. Only conda environments read the `INSTALLER` file.
-- A conda environment lists its system libraries as well (`libgcc`, `zlib`...), so `show` is long for them. A filter by source would help.
-- `gpu` is a heuristic over names. A GPU build whose environment has no suffix, no companion packages and no readable build file isn't listed, and jax, onnxruntime and cupy are never read from disk.
-- `find` matches part of a name, and a version or its start. Ranges (`numpy>=1.26`) are refused, and several libraries always mean "all of them", never "any of them". A change of source (conda to pip) at the same version isn't reported by `scan --update`, and `path` doesn't warn when the folder of an environment is gone.
-- No handling yet for folders the scanner can't read.
-- A scan lists every environment it finds, including those in backup copies of a project and in the `sample_tree/` test fixtures, which are bare markers with no packages and an unknown Python version. A folder can't be excluded yet. An `--exclude` option for `scan` is the likely fix. Package count isn't a usable filter, since a new `uv` environment has none.
-- `src/try.py` is a scratch file. It can't be imported (`try` is a keyword), and it's ignored by git.
+- **Poetry and pipenv** environments are labelled `virtualenv`, the tool they build on.
+- **Conda system libraries** (`libgcc`, `zlib`...) are listed with the other packages, so `show` is long for a conda environment. A filter by source is the planned fix.
+- **`gpu` reports builds, not hardware.** It reads package names and versions and, for torch and tensorflow only, one build file. jax, onnxruntime and cupy are classified from names alone, and a build with no suffix, no companion packages and no readable build file isn't listed.
+- **`find`** matches part of a name, and a version or its start. Ranges (`numpy>=1.26`) are refused, and several libraries always mean "all of them".
+- **`scan --update`** doesn't report a package that moved from one source to another at the same version, and **`path`** doesn't warn when the folder of an environment is gone.
+- **Unreadable folders** are skipped without a message.
+- **Backups and fixtures.** A scan lists every environment it finds, including those in backup copies of a project and in the `sample_tree/` test fixtures, which are bare markers with no packages and an unknown Python version. Package count can't separate them from real ones, since a new `uv` environment has none either. An `--exclude` option for `scan` is the planned fix.
 
 ## Tests
 
-`test/` has about 380 tests, run with `python -m pytest`. `conftest.py` points `ENVMAP_HOME` to a throwaway folder before anything is imported, and `factories.py` builds fake venvs, conda environments and saved records. Most of them call the functions directly. `test_cli.py` runs the real commands as subprocesses, and answers the question of `scan --update` (and of `gpu`, in `test_gpu.py`) through a pseudo-terminal, because the code refuses to save without one. I wrote them to be strict and let them fail first, and they found these, now fixed:
+`test/` has about 400 tests, run with `python -m pytest`. `conftest.py` points `ENVMAP_HOME` to a throwaway folder before anything is imported, and `factories.py` builds fake venvs, conda environments and saved records. Most of them call the functions directly. `test_cli.py` runs the real commands as subprocesses, and answers the question of `scan --update` (and of `gpu`, in `test_gpu.py`) through a pseudo-terminal, because the code refuses to save without one. I wrote them to be strict and let them fail first, and they found these, now fixed:
 
 - `env.json` with bytes that aren't UTF-8, or a folder in its place, crashed `load_envs` instead of counting as "no saved scan".
 - A conda `python-*.json` that held a JSON list crashed `read_conda_version`, and one broken record could hide a good one.

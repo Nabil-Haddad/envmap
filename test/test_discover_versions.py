@@ -136,3 +136,28 @@ def test_a_broken_python_record_does_not_hide_a_good_one(tmp_path):
 def test_python_record_must_end_in_json(tmp_path):
     env = conda_env(tmp_path, {"python-3.10.20-h0_0.json.bak": json.dumps({"version": "3.10.20"})})
     assert read_conda_version(env) == "Unknown"
+
+
+REAL_VIRTUALENV_CFG = """home = /usr/bin
+implementation = CPython
+python-version = 3.10
+version_info = 3.10.20.final.0
+version = 3.10.20
+executable = /usr/bin/python3.10
+command = /usr/bin/python3 -m virtualenv /work/env
+virtualenv = 21.19.0
+include-system-site-packages = false
+base-prefix = /usr
+base-exec-prefix = /usr
+base-executable = /usr/bin/python3.10
+"""
+
+
+def test_pyvenv_cfg_written_by_virtualenv_itself(tmp_path):
+    env = write_cfg(tmp_path, REAL_VIRTUALENV_CFG)
+    assert read_venv_version(env) == ("3.10.20", "virtualenv")
+
+
+def test_virtualenv_cfg_with_only_version_info(tmp_path):
+    env = write_cfg(tmp_path, REAL_VIRTUALENV_CFG.replace("version = 3.10.20\n", ""))
+    assert read_venv_version(env) == ("3.10.20", "virtualenv")
