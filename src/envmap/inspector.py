@@ -2,18 +2,20 @@ from pathlib import Path
 import re
 from .discover import normalize_name, read_cuda_build  # the same name rule the scan uses
 from .config import GPU_LIBRARIES, GPU_NAMED, CUDA_COMPANIONS, CUDA_COMPANION_PREFIXES, BUILD_FILE_FAMILIES, COMPANION_FAMILIES
-from .render import print_table, print_env_details, print_matches, console, err_console
+from .render import print_table, print_env_details, print_matches, plural, console, err_console
 from .store import load_envs
 from .models import EnvInfo, EnvChange, ScanChanges, GpuFinding
 
 
-def print_env() -> None:
+def print_env() -> bool:
+    # False when there is no saved scan to list
     snapshot = load_envs()
     if snapshot is None:  # nothing saved yet, so there is nothing to list
-        console.print("No saved scan yet. Run `scan` first.", markup=False)
-        return
-    caption = f"{len(snapshot.envs)} environments from the scan of {snapshot.root} made on {snapshot.scanned_at}"
+        err_console.print("No saved scan yet. Run `scan` first.", markup=False)
+        return False
+    caption = f"{plural(len(snapshot.envs), 'environment', 'environments')} from the scan of {snapshot.root} made on {snapshot.scanned_at}"
     print_table(snapshot.envs, caption)
+    return True
 
 
 def find_env(snapshot, name: str):
@@ -178,7 +180,7 @@ def find_gpu_libraries(env: EnvInfo) -> list[GpuFinding]:
         companion_cuda = conda_cuda
     else:
         companion_cuda = ", ".join(sorted(majors, key=int)) or "-"
-    companion_evidence = f"{len(companions)} CUDA packages"
+    companion_evidence = plural(len(companions), "CUDA package", "CUDA packages")
     jax_plugin = next((c for c in all_names if c.startswith("jax-cuda")), None)  # jax-cuda12-plugin
     findings = []
     seen = set()  # one result per family, so tensorflow and tensorflow-base are not listed twice

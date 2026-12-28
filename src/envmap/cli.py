@@ -4,7 +4,7 @@ import os
 from .discover import discover, inspect_folder
 from pathlib import Path
 from .config import home_dir
-from .render import show_scan_progress, print_results, print_changes, print_gpu, console, err_console
+from .render import show_scan_progress, print_results, print_changes, print_gpu, plural, console, err_console
 from .store import save_envs , load_envs
 from .models import build_env_list
 from .inspector import print_env, show_env, find_packages, diff_scans, path_env, find_gpu_envs
@@ -15,11 +15,11 @@ def update_scan():
     # returns (changes, new environments, scanned folder), or None when it cannot run
     snapshot = load_envs()
     if snapshot is None:
-        console.print("No saved scan yet. Run `scan` first.", markup=False)
+        err_console.print("No saved scan yet. Run `scan` first.", markup=False)
         return None
     root = Path(snapshot.root)  # the same folder as before, or environments outside a smaller one would look deleted
     if not root.exists():
-        console.print(f"The scanned folder '{root}' no longer exists.", markup=False, highlight=False)
+        err_console.print(f"The scanned folder '{root}' no longer exists.", markup=False, highlight=False)
         return None
     found_envs, _ = show_scan_progress(discover(root), root)
     new_envs = build_env_list(found_envs)
@@ -57,7 +57,7 @@ def gpu_search() -> bool:
         console.print(f"No environment has a library built for the GPU (scan of {snapshot.root} made on {snapshot.scanned_at}).", markup=False, highlight=False)
         return True
     count = len({finding.env.path for finding in findings})
-    caption = f"{len(findings)} libraries built for the GPU in {count} environments, from the scan of {snapshot.root} made on {snapshot.scanned_at}. Run `scan --update` to refresh."
+    caption = f"{plural(len(findings), 'library', 'libraries')} built for the GPU in {plural(count, 'environment', 'environments')}, from the scan of {snapshot.root} made on {snapshot.scanned_at}. Run `scan --update` to refresh."
     print_gpu(findings, caption)
     return True
 
@@ -92,7 +92,7 @@ def register_env(path: Path) -> bool:
     save_envs(envs, root, scanned_at=snapshot.scanned_at)
     name = next(env.name for env in envs if Path(env.path) == path)
     verb = "Updated" if updated else "Added"
-    console.print(f"{verb} {name}: {env_type}, Python {python_version}, {len(packages)} packages.", markup=False, highlight=False)
+    console.print(f"{verb} {name}: {env_type}, Python {python_version}, {plural(len(packages), 'package', 'packages')}.", markup=False, highlight=False)
     return True
 
 
@@ -106,7 +106,7 @@ def default_scan(target_path: Path, refresh: bool) -> None:
         found_envs = [env.path for env in inside if Path(env.path).exists()]
         removed = len(inside) - len(found_envs)  # how many saved environments no longer exist
         # calculated the removed enviroments but they are still in the .json file
-        header = f"Loaded {len(found_envs)} environments from the scan of {snapshot.root} made on {snapshot.scanned_at}."
+        header = f"Loaded {plural(len(found_envs), 'environment', 'environments')} from the scan of {snapshot.root} made on {snapshot.scanned_at}."
         if removed:
             header += f" {removed} no longer exist."
         header += " Use --refresh to scan again."
@@ -150,7 +150,8 @@ def main():
     args = parser.parse_args()
 
     if args.command == "list":
-        print_env()
+        if not print_env():
+            sys.exit(1)
     elif args.command == "gpu":
         if not gpu_search():
             sys.exit(1)
@@ -171,7 +172,7 @@ def main():
             parser.error("--update and --refresh cannot be used together")
         result = update_scan()
         if result is None:
-            return
+            sys.exit(1)
         changes, new_envs, root = result
         if not changes.has_changes:
             console.print("No changes since the saved scan.", markup=False)

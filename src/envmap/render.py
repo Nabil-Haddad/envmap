@@ -14,6 +14,11 @@ console = Console()
 err_console = Console(stderr=True)  # messages that must not end up in the output of `$(...)`  
 
 
+def plural(count: int, one: str, many: str) -> str:
+    # "1 package", "2 packages"
+    return f"{count} {one if count == 1 else many}"
+
+
 def show_scan_progress(folders: Iterable[tuple[str, bool, str | None, str | None, list[dict] | None]], target_path: Path) -> tuple[list[tuple[str, str, str, list[dict]]], int]:
     found_envs = []  # paths of the environments found so far
     scanned = 0  # number of folders visited so far
@@ -105,7 +110,7 @@ def print_changes(changes: ScanChanges) -> None:
 
     for env in changes.new_envs:
         console.print(Text(f"New environment: {env.name}", style="bold green"))
-        line("+", "green", f"{env.type}, Python {env.python_version}, {len(env.packages)} packages, {env.path}")
+        line("+", "green", f"{env.type}, Python {env.python_version}, {plural(len(env.packages), 'package', 'packages')}, {env.path}")
     for env in changes.deleted_envs:
         console.print(Text(f"Deleted environment: {env.name}", style="bold red"))
         line("-", "red", env.path)
