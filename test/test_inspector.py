@@ -310,8 +310,10 @@ def test_print_env_lists_every_environment(three, capsys):
 
 
 def test_print_env_without_a_saved_scan(capsys):
-    print_env()
-    assert "No saved scan yet" in capsys.readouterr().out
+    assert print_env() is False
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "No saved scan yet" in captured.err
 
 
 def envs_with(packages_by_path):

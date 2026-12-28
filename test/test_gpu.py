@@ -47,6 +47,11 @@ def test_rocm_suffix():
     assert finding.cuda == "ROCm"
 
 
+def test_a_single_companion_is_not_plural():
+    [finding] = libs([pkg("torch", "2.13.0"), pkg("nvidia-cudnn-cu12", "9.1")])
+    assert finding.evidence == "1 CUDA package"
+
+
 def test_companions_decide_without_suffix():
     [finding] = libs([pkg("torch", "2.13.0"), pkg("nvidia-cudnn-cu12", "9.1"), pkg("nvidia-nccl-cu13", "2.2")])
     assert finding.cuda == "12, 13"
@@ -195,6 +200,7 @@ def test_cli_gpu_lists_the_saved_environments(home, tmp_path):
     assert result.returncode == 0
     assert "torch" in result.stdout and "12.4" in result.stdout and "suffix" in result.stdout
     assert "from the scan of" in result.stdout
+    assert "1 library built for the GPU in 1 environment," in " ".join(result.stdout.split())
 
 
 def test_cli_gpu_with_no_gpu_libraries(home, tmp_path):

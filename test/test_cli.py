@@ -91,7 +91,7 @@ def test_scan_refresh_scans_again(scanned):
 def test_scan_of_a_subfolder_reuses_the_saved_scan_and_keeps_only_its_environments(scanned):
     home, ws = scanned
     out = run(home, "scan", str(ws / "conda")).stdout
-    assert "Loaded 1 environments" in out
+    assert "Loaded 1 environment" in out
     assert "ai_app" in out and "proj_a" not in out
 
 
@@ -139,7 +139,10 @@ def test_list_shows_the_saved_environments(scanned):
 
 
 def test_list_without_a_saved_scan(home):
-    assert "No saved scan yet" in run(home, "list").stdout
+    result = run(home, "list")
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "No saved scan yet" in result.stderr
 
 
 def test_show_prints_one_environment(scanned):
@@ -263,7 +266,8 @@ def test_update_with_refresh_is_rejected(scanned):
 
 def test_update_without_a_saved_scan(home):
     result = run(home, "scan", "--update")
-    assert "No saved scan yet" in result.stdout + result.stderr
+    assert result.returncode == 1
+    assert "No saved scan yet" in result.stderr
     assert not (home / "env.json").exists()
 
 
@@ -332,7 +336,8 @@ def test_update_when_the_scanned_folder_is_gone(scanned):
     home, ws = scanned
     shutil.rmtree(ws)
     result = run(home, "scan", "--update")
-    assert "no longer exists" in result.stdout + result.stderr
+    assert result.returncode == 1
+    assert "no longer exists" in result.stderr
     assert (home / "env.json").exists()
 
 
@@ -477,7 +482,7 @@ def test_saved_file_has_the_documented_layout(scanned):
 def test_a_corrupt_saved_file_is_treated_as_no_saved_scan_and_rebuilt(scanned):
     home, ws = scanned
     (home / "env.json").write_text("{broken")
-    assert "No saved scan yet" in run(home, "list").stdout
+    assert "No saved scan yet" in run(home, "list").stderr
     assert run(home, "scan", str(ws)).returncode == 0
     assert len(names(home)) == 3
 

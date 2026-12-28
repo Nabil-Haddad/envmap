@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import pytest
+
 from factories import make_env, pkg
 from envmap.models import EnvChange, ScanChanges
-from envmap.render import (print_changes, print_env_details, print_matches, print_results, print_table,
+from envmap.render import (plural, print_changes, print_env_details, print_matches, print_results, print_table,
                     show_scan_progress)
 
 
@@ -109,3 +111,13 @@ def test_scan_progress_returns_environments_and_the_folder_count(tmp_path, capsy
 
 def test_scan_progress_over_nothing(tmp_path):
     assert show_scan_progress(iter([]), tmp_path) == ([], 0)
+
+
+@pytest.mark.parametrize("count,expected", [(0, "0 packages"), (1, "1 package"), (2, "2 packages")])
+def test_plural(count, expected):
+    assert plural(count, "package", "packages") == expected
+
+
+def test_plural_with_an_irregular_word():
+    assert plural(1, "library", "libraries") == "1 library"
+    assert plural(3, "library", "libraries") == "3 libraries"
