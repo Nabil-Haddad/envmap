@@ -6,10 +6,10 @@ import sys
 
 import pytest
 
-from discover import read_cuda_build
+from envmap.discover import read_cuda_build
 from factories import make_env, make_venv, pkg
-from inspector import find_gpu_envs, find_gpu_libraries
-from test_cli import CLI, environment, home, run, run_with_terminal
+from envmap.inspector import find_gpu_envs, find_gpu_libraries
+from test_cli import environment, home, run, run_with_terminal
 
 
 def torch_file(env, text):
@@ -104,7 +104,7 @@ def test_find_gpu_envs_flattens_in_order():
 
 
 def test_disk_is_not_read_when_the_saved_data_decides(monkeypatch):
-    import inspector
+    from envmap import inspector
     monkeypatch.setattr(inspector, "read_cuda_build", lambda *a: pytest.fail("disk was read"))
     assert len(libs([pkg("torch", "2.6.0+cu124")])) == 1
     assert len(libs([pkg("torch", "2.6.0"), pkg("nvidia-cudnn-cu12", "9")])) == 1
@@ -133,7 +133,7 @@ def test_disk_tensorflow(tmp_path):
 
 
 def test_disk_read_once_per_family(tmp_path, monkeypatch):
-    import inspector
+    from envmap import inspector
     calls = []
     monkeypatch.setattr(inspector, "read_cuda_build", lambda path, family: calls.append(family) or "12.5")
     findings = libs([pkg("torch", "2"), pkg("pytorch", "2", "conda")])
@@ -222,7 +222,7 @@ def test_cli_gpu_without_scan_and_a_yes_scans_then_searches(home, tmp_path):
     env = {**environment(home), "HOME": str(fake_home), "USERPROFILE": str(fake_home)}
     master, slave = pty.openpty()
     try:
-        proc = subprocess.Popen([sys.executable, str(CLI), "gpu"], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        proc = subprocess.Popen([sys.executable, "-m", "envmap", "gpu"], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         os.write(master, b"y\n")
         out, err = proc.communicate(timeout=120)
     finally:

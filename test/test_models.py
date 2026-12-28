@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from models import EnvChange, ScanChanges, build_env_list
+from envmap.models import EnvChange, ScanChanges, build_env_list
 from factories import make_env, pkg
 
 

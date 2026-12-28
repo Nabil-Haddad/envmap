@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from models import EnvInfo, Snapshot
+from envmap.models import EnvInfo, Snapshot
 
 
 def pkg(name, version, source="pip"):

@@ -1,8 +1,8 @@
 from pathlib import Path
 
 from factories import make_env, pkg
-from models import EnvChange, ScanChanges
-from render import (print_changes, print_env_details, print_matches, print_results, print_table,
+from envmap.models import EnvChange, ScanChanges
+from envmap.render import (print_changes, print_env_details, print_matches, print_results, print_table,
                     show_scan_progress)
 
 

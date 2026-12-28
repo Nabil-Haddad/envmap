@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 @pytest.fixture(autouse=True)
 def store_file():
-    from config import STORE_FILE
+    from envmap.config import STORE_FILE
     STORE_FILE.unlink(missing_ok=True)
     yield STORE_FILE
     STORE_FILE.unlink(missing_ok=True)

@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 from factories import make_env, make_snapshot, pkg
-from inspector import (diff_scans, find_env, find_packages, package_matches, parse_spec, path_env,
+from envmap.inspector import (diff_scans, find_env, find_packages, package_matches, parse_spec, path_env,
                        print_env, show_env, version_matches)
-from store import save_envs
+from envmap.store import save_envs
 
 
 @pytest.mark.parametrize("version, wanted, expected", [

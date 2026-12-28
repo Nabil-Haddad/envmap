@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from config import is_junction, is_skipped_name
-from discover import discover, inspect_folder
+from envmap.config import is_junction, is_skipped_name
+from envmap.discover import discover, inspect_folder
 from factories import make_conda, make_venv
 
 

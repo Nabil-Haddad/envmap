@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from discover import read_conda_version, read_venv_version
+from envmap.discover import read_conda_version, read_venv_version
 
 
 def write_cfg(tmp_path, text):

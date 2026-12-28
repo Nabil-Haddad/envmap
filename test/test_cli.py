@@ -10,22 +10,23 @@ import pytest
 
 from factories import make_conda, make_venv
 
-CLI = Path(__file__).resolve().parent.parent / "src" / "cli.py"
+SRC = Path(__file__).resolve().parent.parent / "src"
+CLI = f"{sys.executable} -m envmap"
 
 
 def environment(home):
-    return {**os.environ, "ENVMAP_HOME": str(home), "COLUMNS": "200", "PYTHONIOENCODING": "utf-8"}
+    return {**os.environ, "ENVMAP_HOME": str(home), "COLUMNS": "200", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(SRC)}
 
 
 def run(home, *args):
-    return subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True,
+    return subprocess.run([sys.executable, "-m", "envmap", *args], capture_output=True, text=True,
                           env=environment(home), stdin=subprocess.DEVNULL, timeout=120)
 
 
 def run_with_terminal(home, answer, *args):
     master, slave = pty.openpty()
     try:
-        proc = subprocess.Popen([sys.executable, str(CLI), *args], stdin=slave, stdout=subprocess.PIPE,
+        proc = subprocess.Popen([sys.executable, "-m", "envmap", *args], stdin=slave, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, env=environment(home))
         os.write(master, answer.encode())
         out, err = proc.communicate(timeout=120)
@@ -207,7 +208,7 @@ def test_path_prints_only_the_folder(scanned):
 
 def test_path_can_be_used_to_change_directory(scanned):
     home, ws = scanned
-    result = subprocess.run(["bash", "-c", f'cd "$({sys.executable} {CLI} path ai_app)" && pwd'],
+    result = subprocess.run(["bash", "-c", f'cd "$({CLI} path ai_app)" && pwd'],
                             capture_output=True, text=True, env=environment(home), timeout=120)
     assert result.stdout.strip() == str(ws / "conda" / "ai_app")
 
@@ -223,7 +224,7 @@ def test_path_failure_prints_nothing_on_stdout_and_exits_with_one(scanned):
 def test_a_failed_path_does_not_run_the_cd(scanned, tmp_path):
     home, _ = scanned
     start = tmp_path
-    result = subprocess.run(["bash", "-c", f'cd "{start}" && cd "$({sys.executable} {CLI} path nope 2>/dev/null)" ; pwd'],
+    result = subprocess.run(["bash", "-c", f'cd "{start}" && cd "$({CLI} path nope 2>/dev/null)" ; pwd'],
                             capture_output=True, text=True, env=environment(home), timeout=120)
     assert result.stdout.strip() == str(start)
 

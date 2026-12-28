@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from discover import (find_site_packages, installer_of, list_dist_info, normalize_name,
+from envmap.discover import (find_site_packages, installer_of, list_dist_info, normalize_name,
                       read_conda_packages, read_venv_packages, version_key)
 from factories import as_dict, make_conda, make_venv
 

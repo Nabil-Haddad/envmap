@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-import config
+from envmap import config
 from factories import make_env, pkg
-from store import FORMAT_VERSION, load_envs, save_envs
+from envmap.store import FORMAT_VERSION, load_envs, save_envs
 
 
 def sample():
