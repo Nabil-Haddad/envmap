@@ -57,6 +57,7 @@ A scan of my home folder takes about 0.2 seconds once the filesystem is cached.
 | `show <name>` | One environment, with every library installed in it |
 | `find torch` | Which environments contain torch, and which version |
 | `find numpy==1.26 pandas` | Environments that contain all of these |
+| `gpu` | Which libraries are built for the GPU, with the CUDA version and why |
 | `path <name>` | Print an environment's folder: `cd "$(python src/cli.py path ragas)"` |
 
 Run them as `python src/cli.py <command>`. A command that can't do its job prints why and exits with status 1, so it works in scripts. Ranges like `numpy>=1.26` aren't supported yet.
@@ -69,7 +70,7 @@ Run them as `python src/cli.py <command>`. A command that can't do its job print
 - [x] Detect changes, and let me accept or reject them
 - [x] Search by library, by version, or by several at once
 - [x] Print the folder of an environment
-- [ ] GPU-aware search: which environments hold GPU-capable builds of TensorFlow, PyTorch, JAX...
+- [x] GPU-aware search: which environments hold GPU builds of PyTorch, TensorFlow, JAX...
 - [ ] Run on a real Windows machine (the Windows handling is written but not tested there)
 
 ## How it works
