@@ -7,7 +7,6 @@ import pytest
 
 os.environ["ENVMAP_HOME"] = tempfile.mkdtemp(prefix="envmap-test-")
 os.environ["COLUMNS"] = "200"
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 
 @pytest.fixture(autouse=True)
