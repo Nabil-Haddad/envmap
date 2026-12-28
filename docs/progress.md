@@ -1,6 +1,6 @@
 # Progress notes
 
-Where envmap stands: a scanner that finds environments, a spinner while it works, a saved scan that is reused, and a command to run it all.
+Where envmap stands: the first version (0.1.0). It finds environments, remembers what is installed in them, and answers questions from the saved scan. The user guide is in `docs/user-guide.md`.
 
 ## What works
 
@@ -33,7 +33,7 @@ One thing it showed me: my first saved file was older than the rule for packages
 
 `path <name>` prints the folder of one environment, found the same way as for `show`, and nothing else. It is meant for the shell: `cd "$(envmap path ragas)"`. A few details come from that. It uses a plain `print`, because `rich` would wrap a long path at the width of the terminal and insert a line break in it. Every message (unknown name, ambiguous name, no saved scan) goes to stderr through `err_console` in `render.py`, because `$(...)` captures stdout and the `cd` would otherwise receive the error text. And on failure it exits with status 1, so `cd "$(...)"` and `&&` chains stop. `find_env()` writes its messages to stderr too, which `show` shares. A program can't change the directory of the shell that started it, so the `cd` has to stay in the shell. A deleted environment is still printed until the next update removes it.
 
-`list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first.
+`list` never scans. It reads the saved result and prints a table with the name, type (`venv`, `uv`, `virtualenv` or `conda`), Python version, number of packages and path of each environment, plus the scanned folder and scan time as a caption. With no saved scan it says to run `scan` first on stderr and exits with status 1, and so does `scan --update`.
 
 `show <name>` also never scans. It takes the name that `list` shows (case doesn't matter) or the full path, and prints a panel with the type, Python version, path and package count, followed by a table of every library with its version and whether conda or pip installed it. If the name is unknown it suggests similar ones, and if two environments share a name it asks for the path. Those messages go to stderr and the exit status is 1, like `path`.
 
@@ -168,9 +168,9 @@ The code is the package `envmap` in `src/envmap/`, and `pyproject.toml` describe
 
 ## Next
 
-1. Run the scan on a real Windows machine, and check for slowness in `AppData`. A GitHub Actions job on a Windows runner could do this automatically.
+1. Scan a real Windows machine and check for slowness in `AppData`. The tests already run on Windows in continuous integration, and they found a real crash there (`confirm()` on the NUL device), but the scan itself has only been simulated.
 2. Time a cold scan and decide whether the skip lists need work.
 3. Decide what `--refresh` of a subfolder should do to the saved scan.
 4. Check the saved GPU result against the driver: `nvidia-smi` could say which of the listed environments my machine can really run. It is a system command and not an inspection of an environment, so it is kept out of `gpu` for now.
-5. Add continuous integration on GitHub Actions: the tests on Linux, Windows and macOS with Python 3.10 to 3.13, and a build check. The tests that use a pseudo-terminal (`pty`) don't exist on Windows, so they need to be skipped there first.
+5. Add `scan --exclude` for backups and fixtures.
 6. Publish to PyPI. The name `envmap` was free when I checked, and a release can use trusted publishing, so no token is stored.

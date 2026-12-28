@@ -5,14 +5,15 @@
 </p>
 
 <p align="center">
-  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-orange">
+  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-blue">
+  <img alt="CI" src="https://github.com/Nabil-Haddad/envmap/actions/workflows/ci.yml/badge.svg">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white">
   <img alt="Platform: Linux | Windows" src="https://img.shields.io/badge/platform-linux%20%7C%20windows-lightgrey">
   <img alt="Dependencies: rich" src="https://img.shields.io/badge/dependencies-rich-blue">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
-> **Work in progress.** envmap is in early development, so commands and behaviour will change. I'm building it in the open, so feel free to watch the repo.
+> **First version (0.1.0).** The commands described here work and are tested on Linux and Windows. The interface may still change before 1.0, and feedback shapes what comes next.
 
 ## Why I'm building this
 
@@ -73,7 +74,7 @@ A command that can't do its job prints why and exits with status 1, so it works 
 - [x] Search by library, by version, or by several at once
 - [x] Print the folder of an environment
 - [x] GPU-aware search: which environments hold GPU builds of PyTorch, TensorFlow, JAX...
-- [ ] Run on a real Windows machine (the Windows handling is written but not tested there)
+- [ ] Scan a real Windows machine (the tests already run on Windows in CI; the scan itself has only been simulated there)
 
 ## How it works
 
@@ -82,7 +83,7 @@ A command that can't do its job prints why and exits with status 1, so it works 
 - **Saved locally.** Results go to `env.json` in a per-user folder (`~/.local/share/envmap` on Linux, `%LOCALAPPDATA%\envmap` on Windows).
 - **Few dependencies.** Only [`rich`](https://github.com/Textualize/rich), for the tables and the spinner. It would be ironic for a tool about dependency mess to bring a lot of its own.
 
-The details, with the reasons behind them, are in [docs/progress.md](docs/progress.md) and [docs/storage-notes.md](docs/storage-notes.md).
+Why it exists and how to use every command is in the [user guide](docs/user-guide.md). The details, with the reasons behind them, are in [docs/progress.md](docs/progress.md) and [docs/storage-notes.md](docs/storage-notes.md).
 
 ## Tests
 
@@ -91,7 +92,7 @@ python -m pip install -e ".[test]"
 python -m pytest
 ```
 
-The tests build fake environments in temporary folders, so they never touch your real data.
+The tests build fake environments in temporary folders, so they never touch your real data. They run on Linux and Windows with Python 3.10 to 3.13 in GitHub Actions.
 
 ## Feedback
 
