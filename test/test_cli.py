@@ -1,6 +1,5 @@
 import json
 import os
-import pty
 import shutil
 import subprocess
 import sys
@@ -8,7 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from factories import make_conda, make_venv
+from factories import POSIX_ONLY, make_conda, make_venv
+
+if sys.platform != "win32":
+    import pty
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 CLI = f"{sys.executable} -m envmap"
@@ -206,6 +208,7 @@ def test_path_prints_only_the_folder(scanned):
     assert result.stderr == ""
 
 
+@POSIX_ONLY
 def test_path_can_be_used_to_change_directory(scanned):
     home, ws = scanned
     result = subprocess.run(["bash", "-c", f'cd "$({CLI} path ai_app)" && pwd'],
@@ -221,6 +224,7 @@ def test_path_failure_prints_nothing_on_stdout_and_exits_with_one(scanned):
     assert "nope" in result.stderr
 
 
+@POSIX_ONLY
 def test_a_failed_path_does_not_run_the_cd(scanned, tmp_path):
     home, _ = scanned
     start = tmp_path
@@ -286,6 +290,7 @@ def test_update_shows_the_changes_and_saves_nothing_without_a_terminal(scanned):
     assert (home / "env.json").read_bytes() == before
 
 
+@POSIX_ONLY
 def test_update_saves_after_a_yes(scanned):
     home, ws = scanned
     change_the_tree(ws)
@@ -296,6 +301,7 @@ def test_update_saves_after_a_yes(scanned):
 
 
 @pytest.mark.parametrize("answer", ["n\n", "\n", "no\n", "maybe\n", "yy\n"])
+@POSIX_ONLY
 def test_update_saves_nothing_after_anything_but_a_yes(scanned, answer):
     home, ws = scanned
     before = (home / "env.json").read_bytes()
@@ -305,6 +311,7 @@ def test_update_saves_nothing_after_anything_but_a_yes(scanned, answer):
     assert (home / "env.json").read_bytes() == before
 
 
+@POSIX_ONLY
 def test_update_keeps_the_scanned_folder(scanned):
     home, ws = scanned
     change_the_tree(ws)

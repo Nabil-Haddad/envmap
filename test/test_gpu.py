@@ -1,15 +1,17 @@
 import json
 import os
-import pty
 import subprocess
 import sys
 
 import pytest
 
 from envmap.discover import read_cuda_build
-from factories import make_env, make_venv, pkg
+from factories import POSIX_ONLY, make_env, make_venv, pkg
 from envmap.inspector import find_gpu_envs, find_gpu_libraries
 from test_cli import environment, home, run, run_with_terminal
+
+if sys.platform != "win32":
+    import pty
 
 
 def torch_file(env, text):
@@ -209,6 +211,7 @@ def test_cli_gpu_without_scan_and_no_terminal_fails_without_scanning(home):
     assert not (home / "env.json").exists()
 
 
+@POSIX_ONLY
 def test_cli_gpu_without_scan_and_a_no_answer(home):
     result = run_with_terminal(home, "n\n", "gpu")
     assert result.returncode == 1
@@ -216,6 +219,7 @@ def test_cli_gpu_without_scan_and_a_no_answer(home):
     assert not (home / "env.json").exists()
 
 
+@POSIX_ONLY
 def test_cli_gpu_without_scan_and_a_yes_scans_then_searches(home, tmp_path):
     fake_home = tmp_path / "fakehome"
     make_venv(fake_home / "a" / ".venv", ["torch-2.6.0+cu124"])

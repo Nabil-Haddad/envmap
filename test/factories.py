@@ -1,7 +1,12 @@
 import json
+import sys
 from pathlib import Path
 
+import pytest
+
 from envmap.models import EnvInfo, Snapshot
+
+POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX system")
 
 
 def pkg(name, version, source="pip"):

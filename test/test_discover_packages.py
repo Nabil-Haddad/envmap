@@ -4,7 +4,7 @@ import pytest
 
 from envmap.discover import (find_site_packages, installer_of, list_dist_info, list_egg_info, normalize_name,
                       read_conda_packages, read_venv_packages, version_key)
-from factories import as_dict, make_conda, make_venv
+from factories import POSIX_ONLY, as_dict, make_conda, make_venv
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -347,6 +347,7 @@ def test_every_package_has_the_three_fields(tmp_path):
         assert package["source"] in {"conda", "pip"}
 
 
+@POSIX_ONLY
 def test_unreadable_conda_meta_does_not_raise(tmp_path):
     if os.geteuid() == 0:
         pytest.skip("root ignores permissions")

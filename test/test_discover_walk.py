@@ -5,7 +5,7 @@ import pytest
 
 from envmap.config import is_junction, is_skipped_name
 from envmap.discover import discover, inspect_folder
-from factories import make_conda, make_venv
+from factories import POSIX_ONLY, make_conda, make_venv
 
 
 def environments(path):
@@ -85,6 +85,7 @@ def test_similar_but_not_skipped_names_are_entered(tmp_path):
     assert len(environments(tmp_path)) == 2
 
 
+@POSIX_ONLY
 def test_skip_check_is_case_sensitive_on_linux():
     assert is_skipped_name("node_modules")
     assert not is_skipped_name("Node_Modules")
@@ -142,6 +143,7 @@ def test_the_environment_row_carries_its_packages(tmp_path):
     assert [p["name"] for p in rows[0][4]] == ["numpy", "rich"]
 
 
+@POSIX_ONLY
 def test_unreadable_folder_does_not_stop_the_scan(tmp_path):
     if os.geteuid() == 0:
         pytest.skip("root ignores permissions")
