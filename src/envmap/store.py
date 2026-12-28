@@ -3,8 +3,8 @@ import os
 import tempfile
 from dataclasses import asdict
 from datetime import datetime 
-from config import STORE_FILE
-from models import EnvInfo, Snapshot
+from .config import STORE_FILE
+from .models import EnvInfo, Snapshot
 from pathlib import Path
 
 FORMAT_VERSION = 3  # bump this when the layout of the file changes, so old files are ignored

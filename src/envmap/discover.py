@@ -1,5 +1,5 @@
 from pathlib import Path
-from config import SKIP_FULL_PATHS, is_skipped_name, is_junction
+from .config import SKIP_FULL_PATHS, is_skipped_name, is_junction
 import os
 import json  # conda-meta files are JSON
 import re  # to match the name of the python package file in conda-meta

@@ -1,10 +1,10 @@
 from pathlib import Path
 import re
-from discover import normalize_name, read_cuda_build  # the same name rule the scan uses
-from config import GPU_LIBRARIES, GPU_NAMED, CUDA_COMPANIONS, CUDA_COMPANION_PREFIXES, BUILD_FILE_FAMILIES, COMPANION_FAMILIES
-from render import print_table, print_env_details, print_matches, console, err_console
-from store import load_envs
-from models import EnvInfo, EnvChange, ScanChanges, GpuFinding
+from .discover import normalize_name, read_cuda_build  # the same name rule the scan uses
+from .config import GPU_LIBRARIES, GPU_NAMED, CUDA_COMPANIONS, CUDA_COMPANION_PREFIXES, BUILD_FILE_FAMILIES, COMPANION_FAMILIES
+from .render import print_table, print_env_details, print_matches, console, err_console
+from .store import load_envs
+from .models import EnvInfo, EnvChange, ScanChanges, GpuFinding
 
 
 def print_env() -> None:

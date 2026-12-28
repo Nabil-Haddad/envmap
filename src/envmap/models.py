@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
-from config import GENERIC_NAMES
+from .config import GENERIC_NAMES
 from collections import Counter
 
 @dataclass

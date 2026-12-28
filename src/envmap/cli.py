@@ -1,13 +1,13 @@
 import argparse
 import sys
 import os
-from discover import discover, inspect_folder
+from .discover import discover, inspect_folder
 from pathlib import Path
-from config import home_dir
-from render import show_scan_progress, print_results, print_changes, print_gpu, console, err_console
-from store import save_envs , load_envs
-from models import build_env_list
-from inspector import print_env, show_env, find_packages, diff_scans, path_env, find_gpu_envs
+from .config import home_dir
+from .render import show_scan_progress, print_results, print_changes, print_gpu, console, err_console
+from .store import save_envs , load_envs
+from .models import build_env_list
+from .inspector import print_env, show_env, find_packages, diff_scans, path_env, find_gpu_envs
 
 
 def update_scan():

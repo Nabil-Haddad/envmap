@@ -6,7 +6,7 @@ from collections import Counter
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text  # a cell made from Text is printed as is, never read as markup
-from models import EnvInfo, ScanChanges, GpuFinding
+from .models import EnvInfo, ScanChanges, GpuFinding
 
 
 # one console shared by the spinner and all the output
