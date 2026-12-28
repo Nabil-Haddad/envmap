@@ -32,15 +32,34 @@ The limit that comes with that: it trusts the metadata that is on disk. A librar
 
 ## Install
 
-Python 3.10 or newer. From a clone of the repository:
+Python 3.10 or newer. From PyPI:
+
+```bash
+python -m pip install envmap
+```
+
+For a command-line tool, [pipx](https://pipx.pypa.io) is the cleaner choice, because it gives envmap an environment of its own instead of installing it into one of the environments you want to map:
+
+```bash
+pipx install envmap
+```
+
+To update later, run `python -m pip install --upgrade envmap`, or `pipx upgrade envmap`. pipx keeps its environments in its own folder, so a scan of your home folder lists them like any other.
+
+That gives the `envmap` command (`python -m envmap` does the same). The only dependency is [`rich`](https://github.com/Textualize/rich), for the tables and the spinner.
+
+### From source
+
+To run the latest code, or to work on envmap itself, clone the repository:
 
 ```bash
 git clone https://github.com/Nabil-Haddad/envmap.git
 cd envmap
-python -m pip install .
+python -m pip install -e ".[test]"
+python -m pytest
 ```
 
-That gives the `envmap` command (`python -m envmap` does the same). The only dependency is [`rich`](https://github.com/Textualize/rich), for the tables and the spinner. To work on envmap itself, install it with `python -m pip install -e ".[test]"`, and run the tests with `python -m pytest`.
+Use `python -m pip install .` instead if you only want to run it.
 
 ## First scan
 

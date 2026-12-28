@@ -4,7 +4,7 @@ Where envmap stands: the first version (0.1.0). It finds environments, remembers
 
 ## What works
 
-Install it from a clone with `python -m pip install .` (or `-e ".[test]"` to work on it). That gives the `envmap` command, and `python -m envmap` does the same.
+Install it from PyPI with `python -m pip install envmap` (or `pipx install envmap`), or from a clone with `python -m pip install .` (`-e ".[test]"` to work on it). That gives the `envmap` command, and `python -m envmap` does the same.
 
 ```bash
 envmap scan                      # scan the home folder, or load the saved scan

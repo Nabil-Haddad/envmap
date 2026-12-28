@@ -27,12 +27,12 @@ envmap is my attempt to fix both with a small command-line tool: scan the machin
 ## Quick start
 
 ```bash
-git clone https://github.com/Nabil-Haddad/envmap.git
-cd envmap
-python -m pip install .
+python -m pip install envmap
 envmap scan              # find your environments (saved for next time)
 envmap find torch        # which of them have torch?
 ```
+
+`pipx install envmap` works too, and keeps the tool out of every environment it is meant to map. To run it from a clone instead: `python -m pip install .`
 
 ```text
 ┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━┓
