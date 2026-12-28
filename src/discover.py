@@ -92,6 +92,44 @@ def find_site_packages(env_path: Path) -> Path | None:
     return None  # an environment without installed packages
 
 
+TORCH_CUDA = re.compile(r"^cuda\b[^=\n]*=\s*(?:None|['\"]([^'\"]+)['\"])", re.MULTILINE)
+TORCH_HIP = re.compile(r"^hip\b[^=\n]*=\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
+TF_IS_CUDA = re.compile(r"\('is_cuda_build',\s*(True|False)\)")
+TF_CUDA_VERSION = re.compile(r"\('cuda_version',\s*'([^']*)'\)")
+
+
+def read_cuda_build(env_path: Path, family: str) -> str | None:
+    # asks the installed library itself how it was built, by reading one small file; no folder walk
+    # returns the CUDA version, "rocm", "cpu", or None when the file is missing or unreadable
+    site_packages = find_site_packages(env_path)
+    if site_packages is None:
+        return None
+    if family == "torch":
+        build_file = site_packages / "torch" / "version.py"
+    elif family == "tensorflow":
+        build_file = site_packages / "tensorflow" / "python" / "platform" / "build_info.py"
+    else:
+        return None
+    try:
+        text = build_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    if family == "torch":
+        cuda = TORCH_CUDA.search(text)
+        if cuda is None:  # the file does not have the line, so it says nothing
+            return None
+        if cuda.group(1):
+            return cuda.group(1)
+        return "rocm" if TORCH_HIP.search(text) else "cpu"
+    is_cuda = TF_IS_CUDA.search(text)
+    if is_cuda is None:
+        return None
+    if is_cuda.group(1) == "False":
+        return "cpu"
+    version = TF_CUDA_VERSION.search(text)
+    return version.group(1) if version and version.group(1) else "?"
+
+
 def list_dist_info(site_packages: Path) -> list[tuple[str, str, str]]:
     # Steps 1-3 of the venv algorithm. Returns (normalised name, version, folder name) for every
     # .dist-info folder. Only file names are used, no file is opened.

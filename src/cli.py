@@ -4,10 +4,10 @@ import os
 from discover import discover, inspect_folder
 from pathlib import Path
 from config import home_dir
-from render import show_scan_progress, print_results, print_changes, console
+from render import show_scan_progress, print_results, print_changes, print_gpu, console, err_console
 from store import save_envs , load_envs
 from models import build_env_list , Snapshot
-from inspector import print_env, show_env, find_packages, diff_scans, path_env
+from inspector import print_env, show_env, find_packages, diff_scans, path_env, find_gpu_envs
 
 
 def update_scan():
@@ -24,6 +24,37 @@ def update_scan():
     found_envs, _ = show_scan_progress(discover(root), root)
     new_envs = build_env_list(found_envs)
     return diff_scans(snapshot.envs, new_envs), new_envs, root
+
+
+def confirm(question: str) -> bool:
+    # anything but a clear yes is a no; without a terminal nobody can answer, so it is a no
+    answer = input(f"{question} [y/N] ").strip().lower() if sys.stdin.isatty() else "n"
+    return answer in ("y", "yes")
+
+
+def gpu_search() -> bool:
+    # the saved scan is used as it is; when there is none, a scan of the home folder is offered first
+    # False when the search could not run; finding nothing is still True
+    snapshot = load_envs()
+    if snapshot is None:
+        err_console.print("No saved scan yet.", markup=False)
+        if not confirm(f"Scan {home_dir} now?"):
+            err_console.print("Nothing was scanned.", markup=False)
+            return False
+        found_envs, _ = show_scan_progress(discover(home_dir), home_dir)
+        save_envs(build_env_list(found_envs), home_dir)
+        snapshot = load_envs()
+        if snapshot is None:
+            err_console.print("The scan could not be saved.", markup=False)
+            return False
+    findings = find_gpu_envs(snapshot.envs)
+    if not findings:
+        console.print(f"No environment has a library built for the GPU (scan of {snapshot.root} made on {snapshot.scanned_at}).", markup=False, highlight=False)
+        return True
+    count = len({finding.env.path for finding in findings})
+    caption = f"{len(findings)} libraries built for the GPU in {count} environments, from the scan of {snapshot.root} made on {snapshot.scanned_at}. Run `scan --update` to refresh."
+    print_gpu(findings, caption)
+    return True
 
 
 def register_env(path: Path) -> bool:
@@ -103,6 +134,8 @@ def main():
     path_parser.add_argument("name", help="Name of the environment as shown by `list` (or its path)")
     # Define the `list` subcommand: it takes no arguments
     subparsers.add_parser("list", help="List the environments from the saved scan")
+    # Define the `gpu` subcommand: it takes no arguments
+    subparsers.add_parser("gpu", help="List the libraries built for the GPU, from the saved scan")
     # Define the `show` subcommand: one environment with everything installed in it
     show_parser = subparsers.add_parser("show", help="Show one environment and its installed libraries")
     show_parser.add_argument("name", help="Name of the environment as shown by `list` (or its path)")
@@ -113,6 +146,9 @@ def main():
 
     if args.command == "list":
         print_env()
+    elif args.command == "gpu":
+        if not gpu_search():
+            sys.exit(1)
     elif args.command == "register":
         if not register_env(args.path):
             sys.exit(1)
@@ -137,8 +173,7 @@ def main():
             return
         print_changes(changes)
         # anything but a clear yes leaves the saved scan untouched
-        answer = input("Save these changes? [y/N] ").strip().lower() if sys.stdin.isatty() else "n"
-        if answer in ("y", "yes"):
+        if confirm("Save these changes?"):
             save_envs(new_envs, root)
             console.print("Saved.", markup=False)
         else:

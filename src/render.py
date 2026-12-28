@@ -6,7 +6,7 @@ from collections import Counter
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text  # a cell made from Text is printed as is, never read as markup
-from models import EnvInfo, ScanChanges
+from models import EnvInfo, ScanChanges, GpuFinding
 
 
 # one console shared by the spinner and all the output
@@ -79,6 +79,22 @@ def print_matches(found: list[tuple[EnvInfo, list[dict]]], caption: str) -> None
             first = position == 0  # the environment is written on its first row only
             table.add_row(Text(env.name if first else ""), Text(env.type if first else ""),
                           Text(package["name"]), Text(package["version"]), Text(package["source"]))
+    console.print(table)
+
+
+def print_gpu(findings: list[GpuFinding], caption: str) -> None:
+    # one row per library, grouped by environment
+    table = Table(caption=caption)
+    for column in ("Environment", "Library", "Version", "CUDA", "Evidence"):
+        table.add_column(column)
+    previous = None
+    for finding in findings:
+        if previous is not None and finding.env.path != previous:
+            table.add_section()
+        first = finding.env.path != previous  # the environment is written on its first row only
+        table.add_row(Text(finding.env.name if first else ""), Text(finding.library), Text(finding.version),
+                      Text(finding.cuda), Text(finding.evidence))
+        previous = finding.env.path
     console.print(table)
 
 

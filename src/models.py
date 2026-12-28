@@ -31,6 +31,15 @@ class EnvChange:  # what changed inside one environment that exists in both scan
 
 
 @dataclass
+class GpuFinding:  # one library of one environment that is built for the GPU
+    env: EnvInfo
+    library: str  # the package name, e.g. torch
+    version: str
+    cuda: str  # the CUDA version, or "-" when the evidence does not give it
+    evidence: str  # why it was listed
+
+
+@dataclass
 class ScanChanges:  # the difference between the saved scan and a new one
     new_envs: list[EnvInfo]
     deleted_envs: list[EnvInfo]

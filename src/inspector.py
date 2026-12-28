@@ -1,8 +1,10 @@
 from pathlib import Path
-from discover import normalize_name  # the same name rule the scan uses
+import re
+from discover import normalize_name, read_cuda_build  # the same name rule the scan uses
+from config import GPU_LIBRARIES, GPU_NAMED, CUDA_COMPANIONS, CUDA_COMPANION_PREFIXES, BUILD_FILE_FAMILIES, COMPANION_FAMILIES
 from render import print_table, print_env_details, print_matches, console, err_console
 from store import load_envs
-from models import EnvInfo, EnvChange, ScanChanges
+from models import EnvInfo, EnvChange, ScanChanges, GpuFinding
 
 
 def print_env() -> None:
@@ -140,3 +142,77 @@ def diff_scans(old_envs: list[EnvInfo], new_envs: list[EnvInfo]) -> ScanChanges:
                                           sorted(removed, key=lambda p: p["name"]), sorted(changed)))
     by_name = lambda envs: sorted(envs, key=lambda e: e.name.casefold())
     return ScanChanges(by_name(added_envs), by_name(deleted_envs), sorted(changed_envs, key=lambda c: c.name.casefold()))
+
+
+def is_cuda_companion(name: str) -> bool:
+    return name.startswith(CUDA_COMPANION_PREFIXES) or name in CUDA_COMPANIONS
+
+
+def library_family(name: str) -> str | None:
+    if name.startswith("cupy-cuda"):  # cupy-cuda12x
+        return "cupy"
+    return GPU_LIBRARIES.get(name)
+
+
+def find_gpu_libraries(env: EnvInfo) -> list[GpuFinding]:
+    # one pass over the saved packages, then the cheapest evidence first; the disk is read only when nothing else decides
+    all_names = [normalize_name(p["name"]) for p in env.packages]
+    libraries = []  # (normalized name, package) of the libraries that could use a GPU
+    companions = []
+    majors = set()  # CUDA major versions written in the names, like nvidia-cudnn-cu12
+    conda_cuda = None  # the version of the conda cuda-version package
+    for p in env.packages:
+        name = normalize_name(p["name"])
+        if library_family(name):
+            libraries.append((name, p))
+        if is_cuda_companion(name):
+            companions.append(name)
+            major = re.search(r"-cu(\d+)$", name)
+            if major:
+                majors.add(major.group(1))
+            if name == "cuda-version":
+                conda_cuda = p["version"]
+    if not libraries:
+        return []
+    if conda_cuda:
+        companion_cuda = conda_cuda
+    else:
+        companion_cuda = ", ".join(sorted(majors, key=int)) or "-"
+    companion_evidence = f"{len(companions)} CUDA packages"
+    jax_plugin = next((c for c in all_names if c.startswith("jax-cuda")), None)  # jax-cuda12-plugin
+    findings = []
+    seen = set()  # one result per family, so tensorflow and tensorflow-base are not listed twice
+    for name, p in libraries:
+        family = library_family(name)
+        if family in seen:
+            continue
+        seen.add(family)
+        version = p["version"]
+        suffix = re.search(r"\+cu(\d+)", version)
+        if suffix:
+            digits = suffix.group(1)
+            cuda, evidence = f"{digits[:-1]}.{digits[-1]}", f"version suffix +cu{digits}"
+        elif "+rocm" in version:
+            cuda, evidence = "ROCm", "version suffix +rocm"
+        elif "+cpu" in version:
+            continue  # built without a GPU, whatever else is installed
+        elif name in GPU_NAMED or name.startswith("cupy-cuda"):
+            cuda, evidence = "-", "package name"
+        elif family == "jax" and jax_plugin:
+            cuda, evidence = "-", jax_plugin
+        elif companions and family in COMPANION_FAMILIES:
+            cuda, evidence = companion_cuda, companion_evidence
+        elif family in BUILD_FILE_FAMILIES:
+            built = read_cuda_build(Path(env.path), family)
+            if built is None or built == "cpu":
+                continue
+            cuda, evidence = ("ROCm" if built == "rocm" else built), "build file of the library"
+        else:
+            continue
+        findings.append(GpuFinding(env, p["name"], version, cuda, evidence))
+    return findings
+
+
+def find_gpu_envs(envs: list[EnvInfo]) -> list[GpuFinding]:
+    # the libraries built for the GPU, in every saved environment
+    return [finding for env in envs for finding in find_gpu_libraries(env)]

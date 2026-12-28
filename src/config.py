@@ -78,6 +78,19 @@ def is_junction(path: Path) -> bool:
     except OSError:
         return False
 
+
+# library name -> family; the family decides which libraries count as the same thing (tensorflow and tensorflow-base)
+GPU_LIBRARIES = {
+    "torch": "torch", "pytorch": "torch",
+    "tensorflow": "tensorflow", "tensorflow-base": "tensorflow", "tensorflow-gpu": "tensorflow",
+    "jax": "jax", "onnxruntime": "onnxruntime", "onnxruntime-gpu": "onnxruntime", "cupy": "cupy",
+}
+GPU_NAMED = {"tensorflow-gpu", "onnxruntime-gpu"}  # the name alone says GPU
+CUDA_COMPANIONS = {"cudatoolkit", "cudnn", "libcudnn", "libcublas", "nccl"}  # conda names; the rest start with the prefixes below
+CUDA_COMPANION_PREFIXES = ("nvidia-", "cuda-")  # pip: nvidia-cudnn-cu12; pip and conda: cuda-version
+BUILD_FILE_FAMILIES = {"torch", "tensorflow"}  # the libraries that write their build into a file
+COMPANION_FAMILIES = {"torch", "tensorflow"}  # they load the CUDA packages directly; onnxruntime and jax need their own GPU package
+
 GENERIC_NAMES = {".venv", "venv", "env", ".env"}
 
 
