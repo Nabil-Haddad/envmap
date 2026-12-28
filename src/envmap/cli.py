@@ -28,8 +28,13 @@ def update_scan():
 
 def confirm(question: str) -> bool:
     # anything but a clear yes is a no; without a terminal nobody can answer, so it is a no
-    answer = input(f"{question} [y/N] ").strip().lower() if sys.stdin.isatty() else "n"
-    return answer in ("y", "yes")
+    if not sys.stdin.isatty():
+        return False
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:  # Windows reports its NUL device as a terminal, and a closed input has nothing to read
+        return False
+    return answer.strip().lower() in ("y", "yes")
 
 
 def gpu_search() -> bool:
